@@ -10,7 +10,7 @@ class ContribuicaoForm(forms.Form):
     """Recebe a medida e a observação; deixa ao serviço a validação das regras da campanha."""
     valor = forms.DecimalField(label="Valor declarado (BRL)", max_digits=12, decimal_places=2)
     quantidade = forms.DecimalField(label="Quantidade", max_digits=12, decimal_places=2)
-    observacao = forms.CharField(label="Observação", max_length=500, required=False, widget=forms.Textarea)
+    observacao = forms.CharField(label="Observação", max_length=500, required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
     def __init__(self, *args, tipo, **kwargs):
         """Retira o campo que não se aplica ao tipo: dinheiro usa valor, os demais usam

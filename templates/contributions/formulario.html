@@ -3,18 +3,32 @@
 {% load static %}
 {% block titulo %}{% if contribuicao %}Editar contribuição{% else %}Contribuir{% endif %}{% endblock %}
 {% block conteudo %}
-<h1>{% if contribuicao %}Editar contribuição{% elif campanha.tipo == "dinheiro" %}Declarar contribuição{% elif campanha.tipo == "item" %}Oferecer itens{% else %}Oferecer horas{% endif %}</h1>
-<p>{{ campanha.titulo }} · {{ campanha.unidade }}</p>
-{% if campanha.tipo == "dinheiro" %}<p>A plataforma não processa pagamentos. Transfira pelo meio informado pela ONG e registre aqui o valor.</p>{% endif %}
-<p>Não informe dados bancários ou pessoais sensíveis.</p>
+<h1>{% if contribuicao %}Editar contribuição{% elif campanha.tipo == "dinheiro" %}Doar dinheiro{% elif campanha.tipo == "item" %}Oferecer itens{% else %}Oferecer horas de voluntariado{% endif %}</h1>
+<p>Campanha: <strong>{{ campanha.titulo }}</strong> · ONG: <strong>{{ campanha.ong.nome }}</strong></p>
+<p><span class="badge">{% if campanha.tipo == "dinheiro" %}Doação em dinheiro (R$){% elif campanha.tipo == "item" %}Doação de itens · unidade: {{ campanha.unidade }}{% else %}Voluntariado · em horas{% endif %}</span></p>
+<div class="como-funciona">
+  <p><strong>Como funciona</strong></p>
+  {% if campanha.tipo == "dinheiro" %}
+    <p>A plataforma não processa pagamentos. Transfira pelo meio informado pela ONG e registre aqui o valor.</p>
+    <p>Depois a ONG confere o recebimento e confirma. Só então o valor entra no total da campanha.</p>
+    {# A chave PIX e os dados de transferência ficam nas instruções de recebimento que a própria ONG cadastrou. #}
+    <p><strong>Como transferir para a ONG (chave PIX e outros dados):</strong></p>
+    <p>{{ campanha.ong.instrucoes_recebimento|linebreaksbr }}</p>
+  {% else %}
+    <p>Você registra a oferta aqui. A ONG primeiro aceita e combina a {% if campanha.tipo == "item" %}entrega{% else %}atividade{% endif %} com você pelo contato dela.</p>
+    <p>Quando {% if campanha.tipo == "item" %}os itens forem recebidos{% else %}as horas forem cumpridas{% endif %}, a ONG confirma e a oferta entra no total da campanha.</p>
+  {% endif %}
+</div>
+<p class="ajuda">Não informe dados bancários ou pessoais sensíveis.</p>
 <form method="post" data-contribuicao novalidate>
   {% csrf_token %}
   {% for erro in form.non_field_errors %}<p class="erro" role="alert">{{ erro }}</p>{% endfor %}
   {% for campo in form %}
-    <p><label for="{{ campo.id_for_label }}">{{ campo.label }}</label>{{ campo }}
+    {# O rótulo muda com o tipo da campanha, para a pessoa saber o que está informando. #}
+    <p><label for="{{ campo.id_for_label }}">{% if campo.name == "valor" %}Valor transferido (R$){% elif campo.name == "quantidade" %}{% if campanha.tipo == "horas" %}Horas oferecidas{% else %}Quantidade (unidade: {{ campanha.unidade }}){% endif %}{% else %}{{ campo.label }} (opcional){% endif %}</label>{{ campo }}
     {% for erro in campo.errors %}<span class="erro" role="alert">{{ erro }}</span>{% endfor %}</p>
   {% endfor %}
-  <button type="submit">{% if contribuicao %}Salvar{% else %}Registrar contribuição{% endif %}</button>
+  <button type="submit">{% if contribuicao %}Salvar{% elif campanha.tipo == "dinheiro" %}Declarar doação{% elif campanha.tipo == "item" %}Oferecer itens{% else %}Oferecer horas{% endif %}</button>
 </form>
 <script src="{% static 'js/contribuicao.js' %}" defer></script>
 {% endblock %}

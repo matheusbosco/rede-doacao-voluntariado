@@ -93,7 +93,7 @@ class Command(BaseCommand):
                         "cep": "70000000" if uf == "DF" else "01000000",
                         "logradouro": "Rua Fictícia", "numero": str(indice + 1),
                         "bairro": "Bairro Demonstração", "cidade": cidade, "uf": uf,
-                        "instrucoes_recebimento": "Consulte contato@example.org (dados fictícios).",
+                        "instrucoes_recebimento": f"Chave PIX (fictícia): pix.ong{indice}@example.org. Envie o comprovante para contato_demo_{indice}@example.org.",
                     },
                 )
                 if ong.nome != nome or ong.email_contato != f"contato_demo_{indice}@example.org":
