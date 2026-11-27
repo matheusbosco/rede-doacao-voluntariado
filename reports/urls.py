@@ -1,3 +1,5 @@
+"""Aponta tela, exportação CSV e impressão para a mesma view de relatório com formatos
+diferentes."""
 from django.urls import path
 
 from .views import relatorio

@@ -1,3 +1,5 @@
+"""Testa declarações, análise, totais, acesso pelas telas e disputas simultâneas sobre
+contribuições."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
@@ -26,6 +28,7 @@ from .services import avaliar_contribuicao, cancelar_contribuicao, criar_contrib
 
 
 def preparar_campanhas():
+    """Cria responsável, doador, ONG aprovada e uma campanha ativa de cada tipo."""
     dono = User.objects.create_user("responsavel", "responsavel@example.org", first_name="Responsável")
     autor = User.objects.create_user("doador", "doador@example.org", first_name="Nome privado do autor")
     ong = Ong.objects.create(
@@ -40,17 +43,23 @@ def preparar_campanhas():
 
 
 class ContribuicaoTests(TestCase):
+    # O decorator prepara dados na classe; cada teste recebe o isolamento oferecido pelo TestCase.
+    """Confere as regras das contribuições nos serviços, no banco e nas telas."""
     @classmethod
     def setUpTestData(cls):
+        """Prepara três campanhas e uma segunda ONG para testar acesso entre usuários."""
         cls.dono, cls.autor, cls.ong, cls.campanhas = preparar_campanhas()
         cls.outro = User.objects.create_user("outro", "outro@example.org")
         cls.outra_ong = Ong.objects.create(responsavel=cls.outro, **dados_ong(cep="01001000", nome="Outra ONG"))
 
     def criar(self, tipo_campanha="dinheiro", **dados):
+        """Declara uma contribuição do autor com uma medida válida para o tipo e as alterações do
+        teste."""
         medida = {"valor": "10.25"} if tipo_campanha == "dinheiro" else {"quantidade": "2"}
         return criar_contribuicao(self.autor, self.campanhas[tipo_campanha], {**medida, **dados})
 
     def preparar_estado(self, tipo, status):
+        """Percorre as ações válidas até deixar uma nova contribuição no estado pedido."""
         contribuicao = self.criar(tipo)
         if status == "aceita" or (status == "confirmada" and tipo != "dinheiro"):
             avaliar_contribuicao(contribuicao.pk, self.dono, "aceitar")
@@ -62,6 +71,7 @@ class ContribuicaoTests(TestCase):
         return contribuicao
 
     def test_criacao_valida_dos_tres_tipos(self):
+        """Confere medida, autoria e estado inicial de dinheiro, itens e horas."""
         for tipo in Campanha.Tipo.values:
             with self.subTest(tipo=tipo):
                 contribuicao = self.criar(tipo, observacao="Disponível aos sábados")
@@ -73,16 +83,19 @@ class ContribuicaoTests(TestCase):
                 self.assertIsNone(contribuicao.quantidade if tipo == "dinheiro" else contribuicao.valor)
 
     def test_dinheiro_e_horas_aceitam_fracao(self):
+        """Confere que valores monetários e horas aceitam medidas fracionadas."""
         self.assertEqual(self.criar(valor="0.01").valor, Decimal("0.01"))
         self.assertEqual(self.criar("horas", quantidade="0.25").quantidade, Decimal("0.25"))
 
     def test_tipo_diferente_e_campos_incompativeis_rejeitados(self):
+        """Confere que tipo divergente e medida incompatível não geram contribuições."""
         for tipo, dados in (("dinheiro", {"tipo": "item"}), ("dinheiro", {"quantidade": "1"}), ("item", {"valor": "1"}), ("horas", {"tipo": "dinheiro"})):
             with self.subTest(tipo=tipo, dados=dados), self.assertRaises(ValidationError):
                 self.criar(tipo, **dados)
         self.assertEqual(Contribuicao.objects.count(), 0)
 
     def test_medidas_invalidas_rejeitadas_no_servico(self):
+        """Confere a recusa de medidas inválidas, itens fracionados e observação longa."""
         for tipo in Campanha.Tipo.values:
             campo = "valor" if tipo == "dinheiro" else "quantidade"
             for valor in ("0", "-1", "1.001", "10000000000.00", "abc", "NaN", "Infinity", None):
@@ -94,6 +107,7 @@ class ContribuicaoTests(TestCase):
             self.criar(observacao="a" * 501)
 
     def test_cliente_nao_define_autor_estado_avaliacao_datas_nem_campanha(self):
+        """Confere que campos internos enviados ao serviço não substituem os valores do servidor."""
         contribuicao = self.criar(
             autor=self.dono, status="confirmada", avaliada_por=self.dono,
             avaliada_em=timezone.now(), motivo_avaliacao="Inventado", criada_em=timezone.now() - timedelta(days=30),
@@ -107,6 +121,7 @@ class ContribuicaoTests(TestCase):
         self.assertIsNone(contribuicao.avaliada_em)
 
     def test_indisponibilidade_bloqueia_criacao(self):
+        """Confere que estado, prazo ou aprovação inválidos impedem novas declarações."""
         campanha = self.campanhas["dinheiro"]
         hoje = timezone.localdate()
         alteracoes = [
@@ -128,11 +143,13 @@ class ContribuicaoTests(TestCase):
         self.assertEqual(Contribuicao.objects.count(), 0)
 
     def test_dono_e_anonimo_nao_contribuem(self):
+        """Confere que o próprio responsável e visitantes sem sessão não podem contribuir."""
         for usuario in (self.dono, AnonymousUser()):
             with self.subTest(usuario=usuario), self.assertRaises(PermissionDenied):
                 criar_contribuicao(usuario, self.campanhas["dinheiro"], {"valor": "10"})
 
     def test_constraints_do_banco_exigem_medida_coerente(self):
+        """Confere que o banco recusa tipo e medida incompatíveis mesmo por atualização direta."""
         contribuicao = self.criar()
         for dados in (
             {"valor": 0}, {"valor": -1}, {"valor": None}, {"quantidade": 1},
@@ -144,6 +161,7 @@ class ContribuicaoTests(TestCase):
                     Contribuicao.objects.filter(pk=contribuicao.pk).update(**dados)
 
     def test_constraints_do_banco_exigem_avaliacao_e_motivo(self):
+        """Confere as restrições de aceite de dinheiro, avaliador, data e motivo no banco."""
         contribuicao = self.criar()
         for dados in (
             {"status": "aceita", "avaliada_por": self.dono, "avaliada_em": timezone.now()},
@@ -161,6 +179,7 @@ class ContribuicaoTests(TestCase):
             Contribuicao.objects.filter(pk=item.pk).update(status="aceita")
 
     def test_todas_transicoes_por_tipo_e_estado_sem_efeito_em_conflito(self):
+        """Confere a matriz de transições e a preservação dos dados nas ações recusadas."""
         for tipo in Campanha.Tipo.values:
             estados = ["declarada", "confirmada", "recusada", "cancelada"]
             if tipo != "dinheiro":
@@ -177,6 +196,8 @@ class ContribuicaoTests(TestCase):
                         antes = model_to_dict(contribuicao)
                         atualizada_em = contribuicao.atualizada_em
                         def executar():
+                            """Executa a ação do cenário usando o autor para cancelar e o
+                            responsável para analisar."""
                             if acao == "cancelar":
                                 return cancelar_contribuicao(contribuicao.pk, self.autor)
                             return avaliar_contribuicao(contribuicao.pk, self.dono, acao, "Motivo válido")
@@ -194,6 +215,7 @@ class ContribuicaoTests(TestCase):
                             self.assertEqual(contribuicao.atualizada_em, atualizada_em)
 
     def test_repeticao_de_acoes_gera_conflito(self):
+        """Confere que repetir análise ou cancelamento gera conflito sem trocar o motivo gravado."""
         for tipo, acao in (("dinheiro", "confirmar"), ("item", "aceitar"), ("horas", "recusar")):
             contribuicao = self.criar(tipo)
             avaliar_contribuicao(contribuicao.pk, self.dono, acao, "Motivo")
@@ -207,6 +229,7 @@ class ContribuicaoTests(TestCase):
             cancelar_contribuicao(contribuicao.pk, self.autor)
 
     def test_recusa_exige_motivo_de_ate_500_caracteres(self):
+        """Confere motivo obrigatório de até 500 caracteres, desconsiderando espaços externos."""
         contribuicao = self.criar()
         for motivo in ("", "   ", "a" * 501):
             with self.subTest(motivo=motivo), self.assertRaises(ValidationError):
@@ -217,6 +240,7 @@ class ContribuicaoTests(TestCase):
         self.assertEqual(len(resultado.motivo_avaliacao), 500)
 
     def test_analise_permitida_sem_disponibilidade_da_campanha(self):
+        """Confere que contribuições existentes podem ser analisadas após pausa, fim ou vencimento."""
         for status in ("pausada", "encerrada", "vencida"):
             contribuicao = self.criar()
             campanha = self.campanhas["dinheiro"]
@@ -229,6 +253,7 @@ class ContribuicaoTests(TestCase):
             Campanha.objects.filter(pk=campanha.pk).update(status="ativa", data_inicio=timezone.localdate(), data_fim=timezone.localdate())
 
     def test_analise_exige_ong_aprovada_e_responsavel(self):
+        """Confere que só o responsável de ONG aprovada consegue analisar uma contribuição."""
         contribuicao = self.criar()
         for usuario in (self.autor, self.outro, AnonymousUser()):
             with self.subTest(usuario=usuario), self.assertRaises(PermissionDenied):
@@ -240,6 +265,7 @@ class ContribuicaoTests(TestCase):
         self.assertEqual(contribuicao.status, "declarada")
 
     def test_so_autor_edita_e_cancela(self):
+        """Confere autoria na edição e no cancelamento, ignorando campos internos forjados."""
         contribuicao = self.criar()
         for usuario in (self.dono, self.outro, AnonymousUser()):
             with self.subTest(usuario=usuario):
@@ -254,6 +280,7 @@ class ContribuicaoTests(TestCase):
         self.assertEqual(resultado.autor, self.autor)
 
     def test_edicao_somente_declarada_e_validada(self):
+        """Confere que apenas declaradas aceitam edição e que a nova medida passa pela validação."""
         for estado in ("aceita", "confirmada", "recusada", "cancelada"):
             contribuicao = self.preparar_estado("item", estado)
             with self.subTest(estado=estado), self.assertRaises(ConflitoEstado):
@@ -265,6 +292,7 @@ class ContribuicaoTests(TestCase):
         self.assertEqual(editar_contribuicao(contribuicao.pk, self.autor, {"quantidade": "3"}).quantidade, 3)
 
     def test_total_conta_apenas_confirmadas_sem_duplicar(self):
+        """Confere totais só de confirmadas, sem duplicação por repetição ou consultas por campanha."""
         for tipo in Campanha.Tipo.values:
             for estado in ("declarada", "confirmada", "recusada", "cancelada"):
                 self.preparar_estado(tipo, estado)
@@ -283,6 +311,7 @@ class ContribuicaoTests(TestCase):
             self.assertEqual(self.campanhas["dinheiro"].total_confirmado, Decimal("10.25"))
 
     def test_percentual_pode_ultrapassar_cem(self):
+        """Confere que a meta pode ser ultrapassada e o percentual maior que 100 aparece na tela."""
         contribuicao = self.criar(valor="150")
         avaliar_contribuicao(contribuicao.pk, self.dono, "confirmar")
         self.assertEqual(self.campanhas["dinheiro"].percentual_meta, Decimal("150"))
@@ -290,6 +319,7 @@ class ContribuicaoTests(TestCase):
         self.assertContains(resposta, "150,00%")
 
     def test_total_sem_anotacao_acompanha_confirmacao_posterior(self):
+        """Confere que uma campanha sem total anotado consulta as confirmações posteriores."""
         campanha = self.campanhas["dinheiro"]
         self.assertEqual(campanha.total_confirmado, 0)
         contribuicao = self.criar()
@@ -299,6 +329,7 @@ class ContribuicaoTests(TestCase):
         self.assertEqual(campanha.percentual_meta, Decimal("10.25"))
 
     def test_tipo_unidade_imutaveis_inclusive_apos_cancelamento(self):
+        """Confere que tipo e unidade ficam fixos após contribuição, mesmo depois de cancelada."""
         contribuicao = self.criar("item")
         for cancelar in (False, True):
             if cancelar:
@@ -319,6 +350,7 @@ class ContribuicaoTests(TestCase):
             campanha.delete()
 
     def test_anonimo_vai_ao_login_e_volta(self):
+        """Confere o redirecionamento ao login com retorno nas rotas privadas de contribuição."""
         contribuicao = self.criar()
         for nome, argumentos, metodo in (
             ("contribuicao-criar", [contribuicao.campanha_id], "get"), ("contribuicao-minhas", [], "get"),
@@ -330,6 +362,7 @@ class ContribuicaoTests(TestCase):
                 self.assertRedirects(getattr(self.client, metodo)(url), f"{reverse('login')}?next={url}")
 
     def test_formularios_exibem_medida_textos_e_ignoram_campos_proibidos(self):
+        """Confere o campo de medida de cada tipo e a rejeição de autoria e estado pelo formulário."""
         self.client.force_login(self.autor)
         for tipo in Campanha.Tipo.values:
             url = reverse("contribuicao-criar", args=[self.campanhas[tipo].pk])
@@ -343,6 +376,7 @@ class ContribuicaoTests(TestCase):
         self.assertEqual(Contribuicao.objects.filter(autor=self.autor, status="declarada").count(), 3)
 
     def test_outros_usuarios_e_outra_ong_recebem_404(self):
+        """Confere 404 para ações de terceiros e ausência do contato do autor em outra ONG."""
         contribuicao = self.criar()
         for usuario in (self.outro, self.dono):
             self.client.force_login(usuario)
@@ -356,6 +390,7 @@ class ContribuicaoTests(TestCase):
         self.assertNotContains(self.client.get(reverse("contribuicao-painel")), self.autor.email)
 
     def test_contato_aparece_so_para_responsavel(self):
+        """Confere que o contato aparece no painel da ONG e não nas páginas do autor ou públicas."""
         self.criar()
         self.client.force_login(self.dono)
         resposta = self.client.get(reverse("contribuicao-painel"))
@@ -368,6 +403,7 @@ class ContribuicaoTests(TestCase):
             self.assertNotContains(resposta, self.autor.first_name)
 
     def test_botao_contribuir_depende_de_disponibilidade_e_dono(self):
+        """Confere que o botão some para o dono e para campanhas indisponíveis."""
         campanha = self.campanhas["dinheiro"]
         url = reverse("campanha-detalhe", args=[campanha.pk])
         self.assertContains(self.client.get(url), "Contribuir")
@@ -379,6 +415,7 @@ class ContribuicaoTests(TestCase):
         self.assertEqual(self.client.get(reverse("contribuicao-criar", args=[campanha.pk])).status_code, 404)
 
     def test_acoes_so_post_com_csrf(self):
+        """Confere os métodos das ações e a exigência de CSRF nas escritas."""
         contribuicao = self.criar()
         for nome, usuario in (("contribuicao-cancelar", self.autor), ("contribuicao-avaliar", self.dono)):
             self.client.force_login(usuario)
@@ -393,6 +430,7 @@ class ContribuicaoTests(TestCase):
             self.assertEqual(cliente.post(reverse(nome, args=[pk]), {"valor": "10"}).status_code, 403)
 
     def test_edicao_cancelamento_e_avaliacao_pelas_telas(self):
+        """Confere validação, aceite e cancelamento pelas telas, preservando os dados da análise."""
         contribuicao = self.criar("item")
         self.client.force_login(self.autor)
         url = reverse("contribuicao-editar", args=[contribuicao.pk])
@@ -409,6 +447,7 @@ class ContribuicaoTests(TestCase):
         self.assertIsNotNone(contribuicao.avaliada_em)
 
     def test_lista_autor_filtra_pagina_e_mostra_instrucoes(self):
+        """Confere filtros, paginação e instruções de cada estado na lista do doador."""
         for estado in Contribuicao.Status.values:
             self.preparar_estado("item", estado)
         for indice in range(21):
@@ -426,6 +465,7 @@ class ContribuicaoTests(TestCase):
         self.assertEqual(self.client.get(reverse("contribuicao-minhas"), {"status": "invalido"}).context["pagina"].paginator.count, 0)
 
     def test_painel_filtra_e_padrao_mostra_declaradas_e_aceitas(self):
+        """Confere os filtros do painel e o padrão que mostra declaradas e aceitas."""
         for estado in Contribuicao.Status.values:
             self.preparar_estado("item", estado)
         self.criar()
@@ -440,6 +480,7 @@ class ContribuicaoTests(TestCase):
         self.assertRedirects(self.client.get(url), reverse("ong-nova"))
 
     def test_listas_sem_consultas_por_contribuicao_ou_campanha(self):
+        """Confere que aumentar registros não acrescenta consultas individuais nas listas."""
         for quantidade in (1, 8):
             for indice in range(quantidade):
                 self.criar()
@@ -456,18 +497,25 @@ class ContribuicaoTests(TestCase):
 
 
 class ConcorrenciaContribuicaoTests(TransactionTestCase):
+    """Usa transações reais e duas threads para disputar a mesma contribuição."""
     def setUp(self):
+        """Cria os participantes e as campanhas para cada cenário de concorrência."""
         self.dono, self.autor, self.ong, self.campanhas = preparar_campanhas()
 
     def disputar(self, tipo, acoes):
+        """Inicia duas ações juntas e confere um vencedor, um conflito e o total resultante."""
         contribuicao = criar_contribuicao(self.autor, self.campanhas[tipo], {"valor": "10"} if tipo == "dinheiro" else {"quantidade": "2"})
         if tipo != "dinheiro":
             avaliar_contribuicao(contribuicao.pk, self.dono, "aceitar")
         barreira = Barrier(2)
 
         def executar(acao):
+            """Abre uma conexão por thread, espera a barreira e executa a ação, fechando a
+            conexão ao final."""
             close_old_connections()
             try:
+                # A barreira aproxima o início das duas ações; o timeout evita espera indefinida se uma
+                # thread falhar.
                 barreira.wait(timeout=10)
                 if acao == "cancelar":
                     cancelar_contribuicao(contribuicao.pk, self.autor)
@@ -490,11 +538,13 @@ class ConcorrenciaContribuicaoTests(TransactionTestCase):
         self.assertEqual(campanha.total_confirmado, (Decimal("10") if tipo == "dinheiro" else Decimal("2")) if vencedora == "confirmar" else Decimal("0"))
 
     def test_duas_confirmacoes_simultaneas_so_uma_vence(self):
+        """Confere que duas confirmações simultâneas produzem uma confirmação e um conflito."""
         for tipo in Campanha.Tipo.values:
             with self.subTest(tipo=tipo):
                 self.disputar(tipo, ("confirmar", "confirmar"))
 
     def test_cancelar_e_confirmar_simultaneos_so_uma_vence(self):
+        """Confere que cancelar e confirmar simultaneamente produzem apenas uma ação vencedora."""
         for tipo in Campanha.Tipo.values:
             with self.subTest(tipo=tipo):
                 self.disputar(tipo, ("cancelar", "confirmar"))

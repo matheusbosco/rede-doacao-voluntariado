@@ -1,3 +1,4 @@
+"""Testa as respostas JSON de campanha e a gestão autenticada com as mesmas regras das telas."""
 from campaigns.models import Campanha
 from organizations.models import Ong
 
@@ -5,7 +6,9 @@ from .base import APITestCase, dados_campanha
 
 
 class CampanhasTests(APITestCase):
+    """Confere visibilidade, filtros, campos protegidos e transições das campanhas na API."""
     def test_publicas_totais_formatos_e_rascunhos_privados(self):
+        """Confere medidas em texto, totais e ocultação de rascunhos e campanhas de ONG pendente."""
         resposta = self.client.get(f"/api/v1/campanhas/{self.campanha.pk}/")
         self.assertEqual(resposta.status_code, 200)
         self.assertEqual(resposta.json()["meta"], "100.00")
@@ -18,6 +21,7 @@ class CampanhasTests(APITestCase):
         self.assertEqual(self.client.get("/api/v1/campanhas/").json()["count"], 2)
 
     def test_filtros_e_busca_ordenacao(self):
+        """Confere os filtros aceitos e a recusa de opções inválidas na busca pública."""
         for filtros in ({"q": "alimentos"}, {"ong_id": self.ong.pk}, {"cidade": "Paulo"}, {"bairro": "Sé"}, {"uf": "SP"},
             {"status": "ativa"}, {"disponivel": "true"}, {"ordering": "titulo"}, {"ordering": "data_fim"}):
             with self.subTest(filtros=filtros):
@@ -29,6 +33,7 @@ class CampanhasTests(APITestCase):
             self.erro(self.client.get("/api/v1/campanhas/", filtros), 400, "validacao", campo)
 
     def test_painel_lista_e_detalhe_rascunho(self):
+        """Confere rascunhos próprios no painel e as recusas por falta de sessão, ONG ou propriedade."""
         cliente = self.sessao()
         self.assertEqual(cliente.get("/api/v1/painel/campanhas/").json()["count"], 3)
         self.assertEqual(cliente.get("/api/v1/painel/campanhas/?status=rascunho").json()["count"], 1)
@@ -39,6 +44,7 @@ class CampanhasTests(APITestCase):
             self.erro(self.client.get(f"/api/v1/{caminho}"), 403, "autenticacao_necessaria")
 
     def test_criar_editar_e_excluir_sem_dependentes(self):
+        """Confere criação em rascunho, edição parcial e exclusão de campanha sem contribuições."""
         cliente = self.sessao()
         resposta = self.mutacao(cliente, "post", "campanhas/", dados_campanha())
         self.assertEqual(resposta.status_code, 201, resposta.content)
@@ -52,10 +58,12 @@ class CampanhasTests(APITestCase):
         self.assertFalse(Campanha.objects.filter(pk=pk).exists())
 
     def test_criar_exige_ong_aprovada(self):
+        """Confere a recusa de criação para usuário sem ONG ou com ONG pendente."""
         self.erro(self.mutacao(self.sessao(self.outro), "post", "campanhas/", dados_campanha()), 403, "proibido")
         self.erro(self.mutacao(self.sessao(self.sem_ong), "post", "campanhas/", dados_campanha()), 404, "nao_encontrado")
 
     def test_validacoes_modelo_e_campos_protegidos(self):
+        """Confere a recusa de meta, datas, tipo e unidade inválidos e campos controlados pelo servidor."""
         cliente = self.sessao()
         for dados, campo in (({"status": "ativa"}, "status"), ({"ong_id": self.outra_ong.pk}, "ong_id"),
             ({"total_confirmado": "99"}, "total_confirmado"), ({"meta": "0.00"}, "meta"), ({"meta": "1.50"}, "meta"),
@@ -65,6 +73,7 @@ class CampanhasTests(APITestCase):
             self.erro(self.mutacao(cliente, "patch", f"campanhas/{self.campanha.pk}/", {campo: valor}), 400, "validacao", campo)
 
     def test_estado_ciclo_completo_e_conflito_sem_efeito(self):
+        """Confere o ciclo completo e o conflito ao repetir cada ação, preservando o estado gravado."""
         cliente = self.sessao()
         caminho = f"campanhas/{self.rascunho.pk}/estado/"
         for acao, estado in (("publicar", "ativa"), ("pausar", "pausada"), ("reativar", "ativa"), ("encerrar", "encerrada")):
@@ -75,6 +84,7 @@ class CampanhasTests(APITestCase):
             self.assertEqual(Campanha.objects.get(pk=self.rascunho.pk).status, estado)
 
     def test_estado_validacao_aprovacao_e_dependentes(self):
+        """Confere ação inválida, exclusão com dependências e publicação sem aprovação."""
         cliente = self.sessao()
         self.erro(self.mutacao(cliente, "post", f"campanhas/{self.rascunho.pk}/estado/", {"acao": "x"}), 400, "validacao", "acao")
         self.erro(self.mutacao(cliente, "delete", f"campanhas/{self.campanha.pk}/"), 409, "possui_dependentes")
@@ -82,6 +92,7 @@ class CampanhasTests(APITestCase):
         self.erro(self.mutacao(cliente, "post", f"campanhas/{self.rascunho.pk}/estado/", {"acao": "publicar"}), 409, "conflito_estado")
 
     def test_mutacoes_sessao_csrf_e_propriedade(self):
+        """Confere sessão, CSRF e propriedade nas escritas de campanha."""
         for metodo, caminho, dados in (("post", "campanhas/", dados_campanha()), ("patch", f"campanhas/{self.campanha.pk}/", {"titulo": "Novo"}),
             ("delete", f"campanhas/{self.campanha.pk}/", {}), ("post", f"campanhas/{self.campanha.pk}/estado/", {"acao": "pausar"})):
             with self.subTest(caminho=caminho, metodo=metodo):

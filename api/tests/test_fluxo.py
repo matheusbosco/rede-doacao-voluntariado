@@ -1,3 +1,5 @@
+"""Exercita um fluxo completo pela API com clientes independentes para responsável, doador e
+equipe."""
 import csv
 from io import StringIO
 
@@ -8,12 +10,16 @@ from .base import APITestCase, dados_campanha, dados_ong
 
 
 class FluxoCompletoTests(APITestCase):
+    """Confere que os endpoints se conectam do cadastro inicial à confirmação e ao relatório."""
     def test_cadastro_ate_relatorio_pela_api_com_sessao_e_csrf(self):
+        """Confere cadastro, aprovação, publicação, contribuição confirmada e relatório com sessão e CSRF."""
         responsavel = APIClient(enforce_csrf_checks=True)
         doador = APIClient(enforce_csrf_checks=True)
         equipe = self.sessao(self.admin, csrf=True)
 
         def enviar(cliente, caminho, dados):
+            """Obtém um token atualizado e envia um POST JSON pelo cliente do papel
+            correspondente."""
             return cliente.post(f"/api/v1/{caminho}", dados, format="json", HTTP_X_CSRFTOKEN=self.token(cliente))
 
         for cliente, username in ((responsavel, "responsavel_novo"), (doador, "doador_novo")):

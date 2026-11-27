@@ -1,4 +1,4 @@
-"""Traduz erros da API sem expor detalhes internos."""
+"""Converte exceções do Django, dos serviços e do DRF no envelope de erros da API."""
 from django.core.exceptions import PermissionDenied, ValidationError as DjangoValidationError
 from django.db.models.deletion import ProtectedError
 from django.http import Http404
@@ -11,22 +11,28 @@ from contributions.services import AcaoIncompativel
 
 
 class ErroAPI(exceptions.APIException):
+    """Transporta um código público, uma mensagem e um status HTTP escolhidos pela aplicação."""
     def __init__(self, codigo, mensagem, status=400):
+        """Associa o status e o código da aplicação à mensagem da exceção do DRF."""
         self.status_code = status
         self.codigo = codigo
         super().__init__(mensagem)
 
 
 def envelope(codigo, mensagem, campos=None):
+    """Monta o objeto erro com código, mensagem e um dicionário de problemas por campo."""
     return {"erro": {"codigo": codigo, "mensagem": mensagem, "campos": campos or {}}}
 
 
 def tratar_excecao(erro, contexto):
+    """Traduz os erros conhecidos em respostas padronizadas e preserva os cabeçalhos criados pelo
+    DRF. Para erros não reconhecidos, responde 500 sem expor a exceção."""
     from rest_framework.views import exception_handler as drf_handler
     campos = {}
     resposta = drf_handler(erro, contexto)
     if isinstance(erro, ErroAPI):
         codigo, mensagem, status = erro.codigo, str(erro.detail), erro.status_code
+    # Esta exceção herda do conflito de campanha, mas deve virar erro de campo 400; por isso vem antes dele.
     elif isinstance(erro, AcaoIncompativel):
         codigo, mensagem, status = "validacao", "Confira os campos informados.", 400
         campos = {"acao": [str(erro)]}

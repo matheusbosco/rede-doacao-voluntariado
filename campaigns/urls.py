@@ -1,3 +1,4 @@
+"""Liga as rotas de consulta pública e de gestão das campanhas às respectivas views."""
 from django.urls import path
 
 from . import views

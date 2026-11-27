@@ -1,3 +1,4 @@
+"""Testa os relatórios JSON e CSV da API contra a consulta e a exportação usadas nas telas."""
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -14,11 +15,14 @@ from .base import APITestCase
 
 
 class RelatoriosTests(APITestCase):
+    """Confere números, filtros, privacidade e falhas do relatório da própria ONG."""
     def filtros(self, **alteracoes):
+        """Monta um período de um dia e substitui os filtros pedidos pelo cenário."""
         hoje = timezone.localdate().isoformat()
         return {"inicio": hoje, "fim": hoje, **alteracoes}
 
     def test_json_e_csv_identicos_consulta_e_tela(self):
+        """Confere os valores JSON e a igualdade dos bytes CSV entre API, consulta e tela."""
         avaliar_contribuicao(self.contribuicao.pk, self.dono, "aceitar")
         avaliar_contribuicao(self.contribuicao.pk, self.dono, "confirmar")
         instante = timezone.now()
@@ -46,6 +50,7 @@ class RelatoriosTests(APITestCase):
         self.assertEqual(tela_csv.content, exportacao.content)
 
     def test_filtros_tipo_e_ong_privada(self):
+        """Confere filtro de tipo, isolamento por ONG e ausência do contato do doador."""
         cliente = self.sessao()
         resposta = cliente.get("/api/v1/relatorios/campanhas/", self.filtros(tipo="dinheiro"))
         self.assertEqual(resposta.status_code, 200)
@@ -57,6 +62,7 @@ class RelatoriosTests(APITestCase):
         self.assertNotIn("contato_autor", resposta.json()["campanhas"][0])
 
     def test_intervalo_obrigatorio_maximo_e_datas_invalidas(self):
+        """Confere datas obrigatórias, ordem e intervalo inclusivo máximo de 366 dias."""
         cliente = self.sessao()
         hoje = timezone.localdate()
         for filtros, campo in (({}, "inicio"), ({"inicio": hoje.isoformat()}, "fim"), (self.filtros(inicio="inválida"), "inicio"),
@@ -68,12 +74,14 @@ class RelatoriosTests(APITestCase):
         self.assertEqual(cliente.get("/api/v1/relatorios/campanhas/", self.filtros(fim=(hoje + timedelta(days=365)).isoformat())).status_code, 200)
 
     def test_filtros_desconhecidos_protegidos_e_campanha_alheia(self):
+        """Confere recusa de campanha alheia, tipo inválido e parâmetros não aceitos."""
         cliente = self.sessao()
         for campo, valor in (("campanha_id", self.outra_campanha.pk), ("tipo", "x"), ("autor", self.autor.pk), ("ordering", "titulo")):
             for sufixo in ("", "exportar/"):
                 self.erro(cliente.get(f"/api/v1/relatorios/campanhas/{sufixo}", self.filtros(**{campo: valor})), 400, "validacao", campo)
 
     def test_sessao_ong_e_metodos(self):
+        """Confere sessão e ONG obrigatórias e recusa de POST nos dois formatos."""
         for sufixo in ("", "exportar/"):
             caminho = f"/api/v1/relatorios/campanhas/{sufixo}"
             self.erro(self.client.get(caminho, self.filtros()), 403, "autenticacao_necessaria")
@@ -81,6 +89,7 @@ class RelatoriosTests(APITestCase):
             self.erro(self.sessao().post(caminho, {}, format="json"), 405, "metodo_nao_permitido")
 
     def test_falha_interna_sem_sql_ou_stack_trace(self):
+        """Confere erro 500 padronizado sem revelar o SQL da exceção interna."""
         with patch("api.views.relatorios.consultar_relatorio", side_effect=DatabaseError("SQL segredo SELECT")):
             resposta = self.sessao().get("/api/v1/relatorios/campanhas/", self.filtros())
         self.erro(resposta, 500, "erro_interno")

@@ -1,4 +1,4 @@
-"""Respostas ilustrativas da documentação, sem dados pessoais reais."""
+"""Fornece respostas fictícias para os exemplos de sucesso da documentação OpenAPI."""
 ENDERECO = {"cep": "01001000", "logradouro": "Praça da Sé", "numero": "10", "complemento": "",
     "bairro": "Sé", "cidade": "São Paulo", "uf": "SP"}
 ONG = {"id": 1, "nome": "Amigos", "descricao": "Apoio social", "causa": "Educação",

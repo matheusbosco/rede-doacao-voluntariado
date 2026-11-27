@@ -1,3 +1,4 @@
+"""Testa os dados fictícios do seed, a repetição do comando e a proteção dos registros externos."""
 import os
 import secrets
 from decimal import Decimal
@@ -21,23 +22,30 @@ from .management.commands.seed_demo import USUARIOS
 from .models import User
 
 
+# O decorator troca configurações só no teste; o hash simplificado reduz o custo de criar as contas
+# fictícias.
 @override_settings(DEBUG=True, PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
 class SeedDemoTests(TestCase):
+    """Exercita criação, limpeza e falhas do comando de demonstração sem usar dados reais."""
     def setUp(self):
+        """Define uma senha temporária no ambiente e agenda a restauração após o teste."""
         self.senha = secrets.token_urlsafe(24)
         self.ambiente = patch.dict(os.environ, {"DEMO_PASSWORD": self.senha})
         self.ambiente.start()
         self.addCleanup(self.ambiente.stop)
 
     def executar(self, *argumentos):
+        """Chama seed_demo com os argumentos recebidos e captura a saída de texto."""
         saida = StringIO()
         call_command("seed_demo", *argumentos, stdout=saida)
         return saida.getvalue()
 
     def contagens(self):
+        """Obtém as quantidades de contas, ONGs, campanhas, postagens e contribuições."""
         return [modelo.objects.count() for modelo in (User, Ong, Campanha, Postagem, Contribuicao)]
 
     def test_cria_dados_esperados_e_validos(self):
+        """Confere quantidades, estados e validação dos registros fictícios criados."""
         self.executar()
         self.assertEqual(self.contagens(), [6, 3, 5, 3, 8])
         self.assertTrue(User.objects.get(username="admin_demo").is_staff)
@@ -54,6 +62,7 @@ class SeedDemoTests(TestCase):
         self.assertTrue(Contribuicao.objects.get(status="recusada").motivo_avaliacao)
 
     def test_idempotente_preserva_contagens_ids_e_estados(self):
+        """Confere que repetir o seed mantém as quantidades e as contribuições existentes."""
         self.executar()
         antes = self.contagens()
         ids = list(Contribuicao.objects.values_list("pk", "status"))
@@ -62,6 +71,7 @@ class SeedDemoTests(TestCase):
         self.assertEqual(list(Contribuicao.objects.values_list("pk", "status")), ids)
 
     def test_limpar_remove_so_demo_e_pode_repetir(self):
+        """Confere que repetir a limpeza preserva conta e ONG criadas fora da demonstração."""
         usuario = User.objects.create_user("independente", "independente@example.org")
         ong = Ong.objects.create(responsavel=usuario, **dados_ong(cep="01001000"))
         self.executar()
@@ -72,6 +82,7 @@ class SeedDemoTests(TestCase):
         self.assertTrue(Ong.objects.filter(pk=ong.pk).exists())
 
     def test_limpar_nao_apaga_dependencias_externas_e_reverte_transacao(self):
+        """Confere que uma dependência externa bloqueia a limpeza e reverte suas exclusões."""
         self.executar()
         postagem = Postagem.objects.create(
             ong=Ong.objects.get(responsavel__username="ong_df_demo"),
@@ -85,6 +96,7 @@ class SeedDemoTests(TestCase):
 
     @override_settings(DEBUG=False)
     def test_recusa_sem_debug_inclusive_limpeza(self):
+        """Confere que criar ou limpar dados fora de DEBUG exige a opção explícita."""
         for argumentos in ((), ("--limpar",)):
             with self.subTest(argumentos=argumentos), self.assertRaisesMessage(CommandError, "O seed exige DEBUG=true"):
                 self.executar(*argumentos)
@@ -92,10 +104,12 @@ class SeedDemoTests(TestCase):
 
     @override_settings(DEBUG=False)
     def test_permite_producao_apenas_com_argumento(self):
+        """Confere que a opção permitir-producao libera a criação com DEBUG desativado."""
         self.executar("--permitir-producao")
         self.assertEqual(self.contagens(), [6, 3, 5, 3, 8])
 
     def test_senha_do_ambiente_em_hash_e_nunca_na_saida(self):
+        """Confere que a senha do ambiente funciona, fica em hash e não aparece na saída."""
         for _ in range(2):
             self.assertNotIn(self.senha, self.executar())
         for usuario in User.objects.all():
@@ -104,6 +118,7 @@ class SeedDemoTests(TestCase):
         self.assertNotIn(self.senha, self.executar("--limpar"))
 
     def test_senha_gerada_aparece_uma_vez_e_funciona(self):
+        """Confere que a senha gerada aparece uma vez e autentica todas as contas demo."""
         with patch.dict(os.environ, {}, clear=True), patch(
             "accounts.management.commands.seed_demo.secrets.token_urlsafe", return_value=self.senha,
         ) as gerar:
@@ -114,6 +129,7 @@ class SeedDemoTests(TestCase):
             self.assertTrue(usuario.check_password(self.senha))
 
     def test_colisao_de_username_nao_modifica_conta_ou_cria_demo(self):
+        """Confere que um username reservado com outro e-mail impede o seed e a limpeza."""
         usuario = User.objects.create_user(USUARIOS[0], "conta-independente@example.org")
         for argumentos in ((), ("--limpar",)):
             with self.subTest(argumentos=argumentos), self.assertRaises(CommandError):
@@ -123,6 +139,7 @@ class SeedDemoTests(TestCase):
         self.assertFalse(usuario.is_staff)
 
     def test_falha_reverte_todos_os_dados_sem_imprimir_senha(self):
+        """Confere que uma falha intermediária reverte os registros sem divulgar a senha."""
         saida = StringIO()
         with patch("accounts.management.commands.seed_demo.criar_contribuicao", side_effect=ValueError("Falha de teste")):
             with self.assertRaises(ValueError):
@@ -131,6 +148,7 @@ class SeedDemoTests(TestCase):
         self.assertNotIn(self.senha, saida.getvalue())
 
     def test_totais_confirmados_aparecem_na_campanha_e_relatorio(self):
+        """Confere os totais confirmados da demonstração nas campanhas, relatório e lista pública."""
         self.executar()
         totais = {"dinheiro": [Decimal("150"), Decimal("80")], "item": [Decimal("3")], "horas": [Decimal("2.5")]}
         for tipo, valores in totais.items():
@@ -145,6 +163,7 @@ class SeedDemoTests(TestCase):
         self.assertContains(resposta, "2,5 horas")
 
     def test_pendente_e_rascunhos_nao_aparecem_nas_listas_publicas(self):
+        """Confere que ONG pendente, campanha em rascunho e notícia não publicada ficam ocultas."""
         self.executar()
         pendente = Ong.objects.get(status="pendente")
         self.assertNotContains(self.client.get(reverse("ong-lista")), pendente.nome)

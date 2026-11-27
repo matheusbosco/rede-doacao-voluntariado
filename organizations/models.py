@@ -1,3 +1,4 @@
+"""Define ONGs e postagens, com regras para análise administrativa e publicação."""
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxLengthValidator, RegexValidator, URLValidator
@@ -7,12 +8,18 @@ from integrations.ufs import UFS
 
 
 class Ong(models.Model):
+    """Guarda o perfil e o endereço de uma ONG ligada a um único responsável, além da análise da
+    equipe."""
     class Status(models.TextChoices):
+        """Usa TextChoices para reunir os estados gravados e os rótulos de análise da ONG."""
         PENDENTE = "pendente", "Pendente"
         APROVADA = "aprovada", "Aprovada"
         RECUSADA = "recusada", "Recusada"
 
+    # OneToOneField limita cada usuário a uma ONG; PROTECT impede excluir o responsável enquanto ela
+    # existir.
     responsavel = models.OneToOneField(
+        # related_name permite acessar a ONG pelo usuário, com usuario.ong.
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="ong"
     )
     nome = models.CharField("nome", max_length=150)
@@ -40,6 +47,8 @@ class Ong(models.Model):
     )
     status = models.CharField(max_length=8, choices=Status.choices, default=Status.PENDENTE)
     analisada_por = models.ForeignKey(
+        # PROTECT preserva o analista referenciado; related_name="+" não cria acesso reverso para esta
+        # relação.
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     analisada_em = models.DateTimeField(null=True, blank=True)
@@ -48,6 +57,8 @@ class Ong(models.Model):
     atualizada_em = models.DateTimeField(auto_now=True)
 
     class Meta:
+        """Configura índices e restrições de banco para manter estado e dados de análise
+        coerentes."""
         indexes = [
             models.Index(fields=["uf", "cidade", "bairro"], name="ong_localizacao_idx"),
             models.Index(fields=["status", "nome"], name="ong_status_nome_idx"),
@@ -55,6 +66,8 @@ class Ong(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=(
+                    # Esta CheckConstraint exige analista e data para aprovada ou recusada, e proíbe esses
+                    # dados em pendente.
                     models.Q(status="pendente", analisada_por__isnull=True, analisada_em__isnull=True)
                     | models.Q(status__in=["aprovada", "recusada"],
                                analisada_por__isnull=False, analisada_em__isnull=False)
@@ -62,23 +75,30 @@ class Ong(models.Model):
                 name="ong_analise_coerente",
             ),
             models.CheckConstraint(
+                # A condição impede uma ONG recusada de ficar sem motivo no banco.
                 condition=~models.Q(status="recusada") | ~models.Q(motivo_analise=""),
                 name="ong_recusa_com_motivo",
             ),
         ]
 
     def save(self, *args, **kwargs):
+        """Grava a ausência de CNPJ como NULL, permitindo várias ONGs sem esse identificador
+        único."""
         if not self.cnpj:
             self.cnpj = None
         super().save(*args, **kwargs)
 
     def __str__(self):
+        """Identifica a ONG pelo nome nas representações de texto e seletores do Django."""
         return self.nome
 
 
 class Postagem(models.Model):
+    # PROTECT impede apagar a ONG enquanto suas notícias existem.
+    """Guarda uma notícia da ONG, com publicação opcional e vínculo facultativo com uma campanha."""
     ong = models.ForeignKey(Ong, on_delete=models.PROTECT, related_name="postagens")
     campanha = models.ForeignKey(
+        # SET_NULL preserva a notícia se a campanha for excluída, retirando apenas o vínculo.
         "campaigns.Campanha", null=True, blank=True, on_delete=models.SET_NULL,
         related_name="postagens",
     )
@@ -89,9 +109,12 @@ class Postagem(models.Model):
     atualizada_em = models.DateTimeField(auto_now=True)
 
     class Meta:
+        """Configura o índice usado nas consultas de postagens por ONG e publicação."""
         indexes = [models.Index(fields=["ong", "publicada"], name="postagem_ong_publicada_idx")]
 
     def clean(self):
+        """Exige campanha da mesma ONG e bloqueia a publicação com campanha em rascunho ou ONG
+        não aprovada."""
         erros = {}
         if self.campanha_id:
             if self.campanha.ong_id != self.ong_id:
@@ -104,4 +127,5 @@ class Postagem(models.Model):
             raise ValidationError(erros)
 
     def __str__(self):
+        """Identifica a postagem pelo título nos seletores e representações de texto."""
         return self.titulo

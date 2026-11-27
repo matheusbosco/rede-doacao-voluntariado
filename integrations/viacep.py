@@ -1,4 +1,4 @@
-"""Cliente do ViaCEP: host fixo, timeout, validação rígida da resposta e cache de 24 h."""
+"""Consulta o ViaCEP com endereço fixo, valida a resposta e reaproveita resultados por 24 horas."""
 import logging
 import re
 from datetime import timedelta
@@ -12,30 +12,37 @@ from .ufs import UFS
 logger = logging.getLogger(__name__)
 
 URL = "https://viacep.com.br/ws/{cep}/json/"
+# Os prazos de conexão e leitura evitam que uma consulta sem resposta mantenha a requisição esperando
+# indefinidamente.
 TIMEOUT = (2, 3)  # conexão, leitura (segundos)
 VALIDADE_CACHE = timedelta(hours=24)
 
 
 class CepInvalido(ValueError):
+    """Indica que a entrada não tem o formato de CEP aceito pela consulta."""
     pass
 
 
 class CepNaoEncontrado(Exception):
+    """Distingue um CEP inexistente de uma falha no serviço externo."""
     pass
 
 
 class ViaCepIndisponivel(Exception):
+    """Sinaliza falha de rede, status inesperado ou dados que não passam pela validação da
+    resposta."""
     pass
 
 
 def normalizar_cep(valor: str) -> str:
-    """Aceita NNNNN-NNN ou 8 dígitos e devolve só os dígitos."""
+    """Aceita oito dígitos com hífen opcional e retira espaços externos e o hífen."""
     if not isinstance(valor, str) or not re.fullmatch(r"[0-9]{5}-?[0-9]{3}", valor.strip()):
         raise CepInvalido("Informe um CEP com 8 dígitos.")
     return valor.strip().replace("-", "")
 
 
 def _texto(dados: dict, campo: str, *, obrigatorio: bool, maximo: int) -> str:
+    """Confere tipo, tamanho e preenchimento de um campo textual recebido do ViaCEP."""
     valor = dados.get(campo)
     if not isinstance(valor, str):
         raise ViaCepIndisponivel(f"campo {campo} inválido")
@@ -48,8 +55,11 @@ def _texto(dados: dict, campo: str, *, obrigatorio: bool, maximo: int) -> str:
 
 
 def _buscar_externo(cep: str) -> dict:
+    """Busca o CEP no host fixo e confere status, JSON, campos e correspondência com o CEP
+    solicitado."""
     try:
         resposta = requests.get(
+            # Não segue redirecionamentos: a consulta deve permanecer no endereço fixo do ViaCEP.
             URL.format(cep=cep), timeout=TIMEOUT, allow_redirects=False,
             headers={"Accept": "application/json"},
         )
@@ -77,6 +87,7 @@ def _buscar_externo(cep: str) -> dict:
         raise ViaCepIndisponivel("CEP da resposta inválido")
     cep_resposta = cep_resposta.replace("-", "")
     uf = _texto(dados, "uf", obrigatorio=True, maximo=2).upper()
+    # Recusa endereço de outro CEP e UF fora da lista antes de guardar a resposta.
     if cep_resposta != cep or uf not in UFS:
         raise ViaCepIndisponivel("resposta divergente")
     return {
@@ -89,8 +100,10 @@ def _buscar_externo(cep: str) -> dict:
 
 
 def consultar_cep(valor: str) -> dict:
-    """Devolve logradouro, bairro, cidade e UF do CEP, com a origem (cache ou viacep)."""
+    """Reutiliza o endereço ainda válido ou consulta o ViaCEP e atualiza o cache, informando a
+    origem do resultado."""
     cep = normalizar_cep(valor)
+    # __gt significa maior que: só reutiliza o cache cuja expiração ainda está no futuro.
     em_cache = CacheCep.objects.filter(cep=cep, expira_em__gt=timezone.now()).first()
     if em_cache:
         return {

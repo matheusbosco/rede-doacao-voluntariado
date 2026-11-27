@@ -1,7 +1,10 @@
+"""Define serializers que apresentam o relatório em JSON com uma linha independente para cada
+campanha."""
 from rest_framework import serializers
 
 
 class LinhaRelatorio(serializers.Serializer):
+    """Descreve a meta, o total confirmado e as contagens por estado de uma campanha."""
     campanha_id = serializers.IntegerField(source="id")
     titulo = serializers.CharField()
     tipo = serializers.CharField()
@@ -16,6 +19,8 @@ class LinhaRelatorio(serializers.Serializer):
 
 
 class RelatorioResposta(serializers.Serializer):
+    """Reúne período, instante de geração, critério de seleção e linhas das campanhas no
+    relatório."""
     inicio = serializers.DateField()
     fim = serializers.DateField()
     gerado_em = serializers.DateTimeField()

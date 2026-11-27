@@ -1,3 +1,4 @@
+"""Concentra as transições de estado de campanha usadas pelas telas e pela API."""
 from django.db import transaction
 from django.utils import timezone
 
@@ -7,12 +8,17 @@ from .models import Campanha
 
 
 class ConflitoEstado(ValueError):
+    """Sinaliza uma ação incompatível com o estado ou com as condições atuais da campanha."""
     pass
 
 
 def mudar_estado(campanha, acao, hoje=None):
+    """Relê e trava a campanha antes de escolher a transição. Publicar ou reativar exige ONG
+    aprovada e prazo não vencido."""
     hoje = hoje if hoje is not None else timezone.localdate()
     with transaction.atomic():
+        # select_for_update mantém a linha travada até o fim da transação, evitando transições simultâneas
+        # com estado antigo.
         campanha = Campanha.objects.select_related("ong").select_for_update().get(pk=campanha.pk)
         transicoes = {
             "publicar": ([Campanha.Status.RASCUNHO], Campanha.Status.ATIVA),

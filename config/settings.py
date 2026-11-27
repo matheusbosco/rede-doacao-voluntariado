@@ -1,4 +1,4 @@
-"""Configurações do projeto DAI. Tudo que é sensível ou muda por ambiente vem de variáveis."""
+"""Configura os apps, o banco, a API e a implantação do DAI a partir das variáveis de ambiente."""
 import os
 from pathlib import Path
 
@@ -8,10 +8,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 def env_bool(nome: str, padrao: bool = False) -> bool:
+    """Interpreta como verdadeiro 1, true, yes ou on, sem distinguir maiúsculas e espaços
+    externos."""
     return os.environ.get(nome, str(padrao)).strip().lower() in ("1", "true", "yes", "on")
 
 
 def env_lista(nome: str) -> list[str]:
+    """Separa a variável por vírgulas, retira espaços externos e descarta itens vazios."""
     return [item.strip() for item in os.environ.get(nome, "").split(",") if item.strip()]
 
 
@@ -55,6 +58,8 @@ MIDDLEWARE = [
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
+    # O middleware confere o token CSRF para impedir que outro site envie ações usando a sessão do
+    # visitante.
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -125,12 +130,16 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "api.exceptions.tratar_excecao",
     "DEFAULT_PAGINATION_CLASS": "api.pagination.Paginacao",
     "PAGE_SIZE": 20,
+    # Decimais saem como texto no JSON para preservar as casas sem depender do ponto flutuante do cliente.
     "COERCE_DECIMAL_TO_STRING": True,
+    # Throttles limitam a frequência por IP ou usuário; estes valores são usados pelos escopos de
+    # api.throttles.
     "DEFAULT_THROTTLE_RATES": {
         "publica": "60/min", "usuario": "120/min", "escrita": "30/min",
         "login": "5/min", "cadastro": "5/min",
     },
 }
+# Este cache fica na memória de cada processo; seus contadores não são compartilhados entre processos.
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 SPECTACULAR_SETTINGS = {
     "TITLE": "DAI — API v1",
@@ -147,6 +156,8 @@ SPECTACULAR_SETTINGS = {
 }
 
 if not DEBUG:
+    # Reconhece o HTTPS informado pelo proxy de implantação para evitar redirecionar novamente uma conexão
+    # já protegida.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", True)
     # O health check interno pode usar HTTP; somente /health/ fica isento.

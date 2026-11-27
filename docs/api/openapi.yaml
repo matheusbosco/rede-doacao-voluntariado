@@ -4819,6 +4819,8 @@ components:
   schemas:
     AnaliseEntrada:
       type: object
+      description: Aceita aprovação ou recusa e um motivo cuja obrigatoriedade o serviço
+        confere.
       properties:
         decisao:
           $ref: '#/components/schemas/DecisaoEnum'
@@ -4829,6 +4831,8 @@ components:
       - decisao
     AvaliacaoEntrada:
       type: object
+      description: Valida a ação de análise e o texto opcional do motivo antes de
+        chamar o serviço.
       properties:
         acao:
           $ref: '#/components/schemas/AvaliacaoEntradaAcaoEnum'
@@ -4849,6 +4853,8 @@ components:
         * `recusar` - recusar
     CSRFResposta:
       type: object
+      description: Descreve o token que o cliente deve reenviar ao fazer operações
+        com proteção CSRF.
       properties:
         csrf_token:
           type: string
@@ -4856,6 +4862,8 @@ components:
       - csrf_token
     CadastroEntrada:
       type: object
+      description: Recebe os dados do cadastro e as duas senhas; os campos write_only
+        não aparecem na saída.
       properties:
         username:
           type: string
@@ -4883,6 +4891,8 @@ components:
       - username
     CampanhaEntrada:
       type: object
+      description: Aceita os mesmos campos editáveis do formulário de campanha usado
+        nas telas.
       properties:
         titulo:
           type: string
@@ -4919,6 +4929,8 @@ components:
       - unidade
     CampanhaResposta:
       type: object
+      description: Expõe os dados da campanha e as medidas calculadas, sem aceitar
+        escrita nesses resultados.
       properties:
         id:
           type: integer
@@ -5003,6 +5015,7 @@ components:
         * `encerrada` - Encerrada
     ContatoAutor:
       type: object
+      description: Descreve o nome e o e-mail que a ONG recebe para combinar a contribuição.
       properties:
         nome:
           type: string
@@ -5018,6 +5031,7 @@ components:
       - $ref: '#/components/schemas/ContribuicaoRecebida'
     ContribuicaoEntrada:
       type: object
+      description: Recebe campanha, tipo, medida e observação para declarar uma contribuição.
       properties:
         campanha_id:
           type: integer
@@ -5042,6 +5056,8 @@ components:
       - tipo
     ContribuicaoRecebida:
       type: object
+      description: Acrescenta o contato do autor à resposta destinada ao responsável
+        da ONG.
       properties:
         id:
           type: integer
@@ -5096,6 +5112,8 @@ components:
       - tipo
     ContribuicaoResposta:
       type: object
+      description: Expõe medida, estado e resultado da análise sem dados pessoais
+        do autor.
       properties:
         id:
           type: integer
@@ -5177,6 +5195,7 @@ components:
       - mensagem
     Endereco:
       type: object
+      description: Agrupa os campos de endereço da ONG em um objeto JSON próprio.
       properties:
         cep:
           type: string
@@ -5231,6 +5250,8 @@ components:
       - erro
     ErroDetalhe:
       type: object
+      description: Descreve com um serializer os campos JSON de código, mensagem e
+        erros por campo.
       properties:
         codigo:
           type: string
@@ -5248,6 +5269,8 @@ components:
       - mensagem
     ErroResposta:
       type: object
+      description: Envolve os detalhes no campo erro para documentar o contrato das
+        respostas de falha.
       properties:
         erro:
           $ref: '#/components/schemas/ErroDetalhe'
@@ -5255,6 +5278,8 @@ components:
       - erro
     EstadoEntrada:
       type: object
+      description: Aceita somente as ações previstas para o ciclo de publicação de
+        uma campanha.
       properties:
         acao:
           $ref: '#/components/schemas/EstadoEntradaAcaoEnum'
@@ -5274,6 +5299,8 @@ components:
         * `encerrar` - encerrar
     LinhaRelatorio:
       type: object
+      description: Descreve a meta, o total confirmado e as contagens por estado de
+        uma campanha.
       properties:
         campanha_id:
           type: integer
@@ -5315,6 +5342,7 @@ components:
       - unidade
     LoginEntrada:
       type: object
+      description: Recebe usuário e senha sem retirar espaços da senha digitada.
       properties:
         username:
           type: string
@@ -5327,6 +5355,8 @@ components:
       - username
     MeuUsuario:
       type: object
+      description: Acrescenta ao perfil próprio sobrenome, e-mail e ID da ONG, quando
+        ela existir.
       properties:
         id:
           type: integer
@@ -5363,6 +5393,9 @@ components:
       - username
     OngEntrada:
       type: object
+      description: |-
+        Recebe os campos editáveis da ONG e deixa a normalização de CEP, CNPJ e UF para o
+        formulário.
       properties:
         nome:
           type: string
@@ -5432,6 +5465,8 @@ components:
       - uf
     OngPrivada:
       type: object
+      description: Acrescenta CNPJ, estado e dados da análise à representação usada
+        pelo dono e pela equipe.
       properties:
         id:
           type: integer
@@ -5500,6 +5535,8 @@ components:
       - nome
     OngPublica:
       type: object
+      description: Expõe perfil, contato e endereço, sem CNPJ nem dados da análise
+        administrativa.
       properties:
         id:
           type: integer
@@ -5687,6 +5724,8 @@ components:
       - results
     PatchedCampanhaEntrada:
       type: object
+      description: Aceita os mesmos campos editáveis do formulário de campanha usado
+        nas telas.
       properties:
         titulo:
           type: string
@@ -5715,6 +5754,8 @@ components:
           title: Data de fim
     PatchedContribuicaoEdicao:
       type: object
+      description: Reutiliza os campos da declaração, retirando campanha_id para impedir
+        a troca de campanha.
       properties:
         tipo:
           $ref: '#/components/schemas/TipoEnum'
@@ -5733,6 +5774,9 @@ components:
           maxLength: 500
     PatchedOngEntrada:
       type: object
+      description: |-
+        Recebe os campos editáveis da ONG e deixa a normalização de CEP, CNPJ e UF para o
+        formulário.
       properties:
         nome:
           type: string
@@ -5790,6 +5834,8 @@ components:
           maxLength: 2000
     PatchedPostagemEntrada:
       type: object
+      description: Recebe conteúdo e publicação, aceitando campanha_id opcional e
+        nulo.
       properties:
         titulo:
           type: string
@@ -5807,6 +5853,8 @@ components:
           type: boolean
     PostagemEntrada:
       type: object
+      description: Recebe conteúdo e publicação, aceitando campanha_id opcional e
+        nulo.
       properties:
         titulo:
           type: string
@@ -5827,6 +5875,9 @@ components:
       - titulo
     PostagemResposta:
       type: object
+      description: |-
+        Expõe a notícia e os IDs dos vínculos, sem permitir alterá-los por esta representação de
+        saída.
       properties:
         id:
           type: integer
@@ -5866,6 +5917,9 @@ components:
       - titulo
     RelatorioResposta:
       type: object
+      description: |-
+        Reúne período, instante de geração, critério de seleção e linhas das campanhas no
+        relatório.
       properties:
         inicio:
           type: string
@@ -5900,6 +5954,8 @@ components:
         * `horas` - Horas
     UsuarioBasico:
       type: object
+      description: Expõe apenas ID, nome de usuário e primeiro nome na resposta de
+        cadastro ou entrada.
       properties:
         id:
           type: integer

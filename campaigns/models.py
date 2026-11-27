@@ -1,3 +1,4 @@
+"""Define a campanha, as regras de seus campos e as medidas exibidas nas telas e na API."""
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxLengthValidator
 from django.db import models
@@ -7,17 +8,21 @@ from organizations.models import Ong
 
 
 class Campanha(models.Model):
+    """Vincula uma meta em dinheiro, itens ou horas a uma ONG e a um período de arrecadação."""
     class Tipo(models.TextChoices):
+        """Usa TextChoices para reunir os valores gravados no banco e seus rótulos de exibição."""
         DINHEIRO = "dinheiro", "Dinheiro"
         ITEM = "item", "Item"
         HORAS = "horas", "Horas"
 
     class Status(models.TextChoices):
+        """Enumera os estados usados no ciclo de publicação da campanha."""
         RASCUNHO = "rascunho", "Rascunho"
         ATIVA = "ativa", "Ativa"
         PAUSADA = "pausada", "Pausada"
         ENCERRADA = "encerrada", "Encerrada"
 
+    # PROTECT impede excluir uma ONG com campanhas; related_name permite consultá-las por ong.campanhas.
     ong = models.ForeignKey(Ong, on_delete=models.PROTECT, related_name="campanhas")
     titulo = models.CharField("título", max_length=150)
     descricao = models.TextField("descrição", validators=[MaxLengthValidator(5000)])
@@ -31,19 +36,25 @@ class Campanha(models.Model):
     atualizada_em = models.DateTimeField(auto_now=True)
 
     class Meta:
+        """Configura índices e restrições que o banco aplica aos registros de campanha."""
         indexes = [
             models.Index(fields=["ong", "status"], name="campanha_ong_status_idx"),
             models.Index(fields=["tipo", "status"], name="campanha_tipo_status_idx"),
         ]
         constraints = [
+            # CheckConstraint impede meta zero ou negativa no banco; __gt significa maior que.
             models.CheckConstraint(condition=models.Q(meta__gt=0), name="campanha_meta_positiva"),
             models.CheckConstraint(
+                # __gte significa maior ou igual; F compara com a data inicial da própria linha, impedindo
+                # fim anterior.
                 condition=models.Q(data_fim__gte=models.F("data_inicio")),
                 name="campanha_datas_coerentes",
             ),
         ]
 
     def clean(self):
+        """Confere meta, unidade e datas. Depois da primeira contribuição, impede mudar tipo ou
+        unidade."""
         erros = {}
         if self.meta is not None and self.meta <= 0:
             erros["meta"] = "A meta deve ser maior que zero."
@@ -55,6 +66,7 @@ class Campanha(models.Model):
         if self.data_inicio and self.data_fim and self.data_fim < self.data_inicio:
             erros["data_fim"] = "A data de fim não pode ser anterior à data de início."
         if self.pk and self.contribuicoes.exists():
+            # Relê os valores gravados para comparar com a edição que ainda está só na memória.
             original = Campanha.objects.only("tipo", "unidade").get(pk=self.pk)
             for campo in ("tipo", "unidade"):
                 if getattr(self, campo) != getattr(original, campo):
@@ -64,6 +76,8 @@ class Campanha(models.Model):
 
     @property
     def total_confirmado(self):
+        """Expõe o total como atributo com @property; usa a anotação da consulta ou calcula o
+        valor no banco."""
         from .totais import anotar_totais
 
         if "_total_confirmado" in self.__dict__:
@@ -73,14 +87,18 @@ class Campanha(models.Model):
     @total_confirmado.setter
     def total_confirmado(self, valor):
         # A anotação da listagem evita uma consulta por campanha.
+        """Recebe o total anotado pelo ORM e o guarda para a property não repetir a consulta."""
         self._total_confirmado = valor
 
     @property
     def percentual_meta(self):
+        """Calcula quanto da meta já foi confirmado, sem limitar o resultado a 100%."""
         return self.total_confirmado / self.meta * 100
 
     @property
     def disponivel(self):
+        """Aceita novas contribuições somente se a campanha está ativa, no prazo e com a ONG
+        aprovada."""
         hoje = timezone.localdate()
         return (
             self.status == self.Status.ATIVA and self.ong.status == Ong.Status.APROVADA
@@ -89,6 +107,8 @@ class Campanha(models.Model):
 
     @property
     def motivo_indisponibilidade(self):
+        """Escolhe a primeira razão que impede contribuir ou devolve texto vazio quando está
+        disponível."""
         if self.ong.status != Ong.Status.APROVADA:
             return "ONG não aprovada"
         if self.status == self.Status.RASCUNHO:
@@ -102,4 +122,5 @@ class Campanha(models.Model):
         return ""
 
     def __str__(self):
+        """Usa o título como identificação da campanha nas representações de texto do Django."""
         return self.titulo

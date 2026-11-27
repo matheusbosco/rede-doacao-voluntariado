@@ -1,3 +1,4 @@
+"""Liga as rotas públicas, de gestão de ONGs e postagens e de análise administrativa às views."""
 from django.urls import path
 
 from . import postagens, views

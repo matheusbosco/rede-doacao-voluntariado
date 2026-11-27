@@ -1,3 +1,4 @@
+"""Entrega o relatório privado em JSON ou CSV, usando a mesma consulta e validação das telas."""
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -15,12 +16,17 @@ from .base import BaseView
 
 
 class RelatorioView(BaseView):
+    """Exige sessão para consultar por período as campanhas da ONG do usuário."""
     protegida = True
     filtro = RelatorioFiltro
     exportar = False
 
+    # O decorator descreve a operação no OpenAPI; os serializers validam filtros e apresentam o relatório
+    # JSON.
     @documentar("Consultar relatório por criação da contribuição", "Relatórios", RelatorioResposta, filtros=RelatorioFiltro)
     def get(self, request):
+        """Valida período e campanha pelo formulário compartilhado e consulta os totais. O modo
+        da view escolhe entre JSON e o mesmo CSV da tela."""
         ong = self.minha_ong()
         filtros = dict(self.filtros)
         if "campanha_id" in filtros:
@@ -39,8 +45,10 @@ class RelatorioView(BaseView):
 
 
 class ExportarRelatorioView(RelatorioView):
+    """Reutiliza o relatório com o modo de download CSV ativado."""
     exportar = True
 
     @documentar("Exportar o mesmo CSV do relatório da tela", "Relatórios", resposta=OpenApiTypes.BINARY, filtros=RelatorioFiltro, mime="text/csv")
     def get(self, request):
+        """Executa a consulta herdada e documenta a resposta como arquivo CSV."""
         return super().get(request)

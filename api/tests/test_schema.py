@@ -1,3 +1,4 @@
+"""Testa a validade do OpenAPI gerado e a disponibilidade das páginas de documentação da API."""
 import tempfile
 from io import StringIO
 from pathlib import Path
@@ -9,8 +10,10 @@ from .base import APITestCase
 
 
 class DocumentacaoTests(APITestCase):
+    """Confere rotas, respostas e requisitos de sessão e CSRF descritos no contrato público."""
     def test_schema_valida_sem_avisos_e_documenta_todos_caminhos(self):
         # O arquivo fica no diretório temporário do sistema, fora do repositório.
+        """Confere geração sem avisos, conjunto de rotas e declarações de segurança do OpenAPI."""
         with tempfile.NamedTemporaryFile(suffix=".yaml", delete=False) as arquivo:
             caminho = arquivo.name
         call_command("spectacular", validate=True, fail_on_warn=True, file=caminho, stdout=StringIO(), stderr=StringIO())
@@ -37,6 +40,7 @@ class DocumentacaoTests(APITestCase):
         self.assertEqual(caminhos["/api/v1/campanhas/{id}/estado/"]["post"]["security"], [{"sessao": [], "csrf": []}])
 
     def test_schema_swagger_redoc_acessiveis(self):
+        """Confere acesso ao esquema, Swagger e Redoc e uso de CDN nas páginas de documentação."""
         for caminho in ("schema", "docs", "redoc"):
             resposta = self.client.get(f"/api/{caminho}/")
             self.assertEqual(resposta.status_code, 200, resposta.content[:200])

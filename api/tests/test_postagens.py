@@ -1,12 +1,15 @@
+"""Testa as notícias em JSON, seus vínculos e a diferença entre consulta pública e painel."""
 from organizations.models import Ong, Postagem
 
 from .base import APITestCase
 
 
 class PostagensTests(APITestCase):
+    """Confere acesso, publicação, validação e gestão de notícias pela API."""
     dados = {"titulo": "Novidades", "conteudo": "Doações recebidas", "publicada": True}
 
     def test_publicas_detalhe_e_filtros(self):
+        """Confere detalhe e filtros públicos e a ocultação de rascunhos ou ONG pendente."""
         resposta = self.client.get(f"/api/v1/postagens/{self.postagem.pk}/")
         self.assertEqual(resposta.status_code, 200)
         self.assertEqual(resposta.json()["campanha_id"], self.campanha.pk)
@@ -19,6 +22,7 @@ class PostagensTests(APITestCase):
         self.erro(self.client.get(f"/api/v1/postagens/{self.postagem.pk}/"), 404, "nao_encontrado")
 
     def test_painel_rascunhos_filtro_e_privacidade(self):
+        """Confere rascunhos próprios no painel e restrições por sessão, ONG e propriedade."""
         cliente = self.sessao()
         self.assertEqual(cliente.get("/api/v1/painel/postagens/").json()["count"], 2)
         self.assertEqual(cliente.get("/api/v1/painel/postagens/?publicada=false").json()["count"], 1)
@@ -28,6 +32,7 @@ class PostagensTests(APITestCase):
         self.erro(self.client.get("/api/v1/painel/postagens/"), 403, "autenticacao_necessaria")
 
     def test_criar_editar_e_excluir(self):
+        """Confere criação, edição parcial com retirada da campanha e exclusão da notícia."""
         cliente = self.sessao()
         resposta = self.mutacao(cliente, "post", "postagens/", {**self.dados, "campanha_id": self.campanha.pk})
         self.assertEqual(resposta.status_code, 201, resposta.content)
@@ -40,6 +45,7 @@ class PostagensTests(APITestCase):
         self.assertFalse(Postagem.objects.filter(pk=pk).exists())
 
     def test_campanha_mesma_ong_e_publicacao_fora_rascunho(self):
+        """Confere a recusa de campanha alheia e de publicação ligada a campanha em rascunho."""
         cliente = self.sessao()
         for pk in (self.outra_campanha.pk, self.rascunho.pk):
             self.erro(self.mutacao(cliente, "post", "postagens/", {**self.dados, "campanha_id": pk}), 400, "validacao")
@@ -48,12 +54,14 @@ class PostagensTests(APITestCase):
         self.erro(self.mutacao(cliente, "patch", f"postagens/{resposta.json()['id']}/", {"publicada": True}), 400, "validacao")
 
     def test_publicar_e_criar_exige_aprovacao(self):
+        """Confere aprovação para criar e publicar, permitindo editar conteúdo de rascunho sem ela."""
         self.erro(self.mutacao(self.sessao(self.outro), "post", "postagens/", self.dados), 403, "proibido")
         Ong.objects.filter(pk=self.ong.pk).update(status="pendente", analisada_por=None, analisada_em=None)
         self.erro(self.mutacao(self.sessao(), "patch", f"postagens/{self.postagem_rascunho.pk}/", {"publicada": True}), 400, "validacao", "publicada")
         self.assertEqual(self.mutacao(self.sessao(), "patch", f"postagens/{self.postagem_rascunho.pk}/", {"conteudo": "Revisão"}).status_code, 200)
 
     def test_campos_protegidos_e_validacao(self):
+        """Confere campos internos, limite de conteúdo e filtros inválidos nas notícias."""
         cliente = self.sessao()
         for campo, valor in (("ong_id", self.outra_ong.pk), ("autor", 1), ("criada_em", "2020"), ("x", 1), ("conteudo", "a" * 5001)):
             self.erro(self.mutacao(cliente, "patch", f"postagens/{self.postagem.pk}/", {campo: valor}), 400, "validacao", campo)
@@ -61,6 +69,7 @@ class PostagensTests(APITestCase):
         self.erro(cliente.get("/api/v1/painel/postagens/?publicada=talvez"), 400, "validacao", "publicada")
 
     def test_mutacoes_sessao_csrf_e_propriedade(self):
+        """Confere sessão, CSRF e propriedade na criação, edição e exclusão de notícias."""
         for metodo, caminho, dados in (("post", "postagens/", self.dados), ("patch", f"postagens/{self.postagem.pk}/", {"titulo": "Novo"}),
             ("delete", f"postagens/{self.postagem.pk}/", {})):
             with self.subTest(metodo=metodo, caminho=caminho):

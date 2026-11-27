@@ -1,3 +1,5 @@
+"""Testa os contratos JSON de autenticação, proteção CSRF e limites de tentativas de entrada e
+cadastro."""
 from django.core.cache import cache
 from rest_framework.test import APIClient
 
@@ -7,14 +9,17 @@ from .base import APITestCase
 
 
 class AutenticacaoTests(APITestCase):
+    """Confere contas, sessão, privacidade do perfil e entradas recusadas pela API."""
     dados = {"username": "nova", "email": "nova@example.org", "first_name": "Nova",
         "password": "Uma frase segura! 729", "password_confirm": "Uma frase segura! 729"}
 
     def test_csrf_entrega_cookie_e_token(self):
+        """Confere que a obtenção do token também entrega o cookie CSRF ao cliente."""
         self.assertTrue(self.token(self.client))
         self.assertIn("csrftoken", self.client.cookies)
 
     def test_cadastro_sucesso_nao_inicia_sessao(self):
+        """Confere que o cadastro devolve os campos básicos, grava a senha e não autentica o cliente."""
         resposta = self.mutacao(self.client, "post", "auth/cadastro/", self.dados)
         self.assertEqual(resposta.status_code, 201, resposta.content)
         self.assertEqual(set(resposta.json()), {"id", "username", "first_name"})
@@ -22,6 +27,7 @@ class AutenticacaoTests(APITestCase):
         self.assertTrue(User.objects.get(username="nova").check_password(self.dados["password"]))
 
     def test_cadastro_validacao_senhas_email_e_campos(self):
+        """Confere a recusa de senhas inválidas, e-mail repetido e campos protegidos ou desconhecidos."""
         for campo, valor in (("password", "123"), ("password_confirm", "diverge"), ("email", self.dono.email),
             ("autor", 1), ("is_staff", True), ("desconhecido", "x")):
             with self.subTest(campo=campo):
@@ -33,6 +39,7 @@ class AutenticacaoTests(APITestCase):
         self.assertFalse(User.objects.filter(username="nova").exists())
 
     def test_csrf_anonimo_exigido_cadastro_e_login(self):
+        """Confere CSRF obrigatório antes de cadastro ou entrada, inclusive sem sessão iniciada."""
         cliente = APIClient(enforce_csrf_checks=True)
         for caminho in ("cadastro", "login"):
             with self.subTest(caminho=caminho):
@@ -42,6 +49,7 @@ class AutenticacaoTests(APITestCase):
         self.assertEqual(resposta.status_code, 201, resposta.content)
 
     def test_login_sessao_me_logout_com_csrf(self):
+        """Confere entrada, perfil e saída com sessão e CSRF, até voltar ao acesso anônimo."""
         User.objects.create_user("nova", "nova@example.org", self.dados["password"], first_name="Nova")
         cliente = APIClient(enforce_csrf_checks=True)
         resposta = cliente.post("/api/v1/auth/login/", {"username": "nova", "password": self.dados["password"]},
@@ -57,6 +65,7 @@ class AutenticacaoTests(APITestCase):
         self.erro(cliente.get("/api/v1/auth/me/"), 403, "autenticacao_necessaria")
 
     def test_credenciais_erradas_mesmo_erro_usuario_existente_ou_ausente(self):
+        """Confere que usuário inexistente e senha incorreta recebem o mesmo erro JSON."""
         respostas = [self.mutacao(self.client, "post", "auth/login/", {"username": nome, "password": "senha errada"})
             for nome in ("dono", "inexistente")]
         for resposta in respostas:
@@ -64,10 +73,12 @@ class AutenticacaoTests(APITestCase):
         self.assertEqual(respostas[0].json(), respostas[1].json())
 
     def test_login_campos_desconhecidos_e_query(self):
+        """Confere a rejeição de campo protegido no login e de parâmetro extra na emissão de CSRF."""
         self.erro(self.mutacao(self.client, "post", "auth/login/", {"username": "dono", "password": "x", "is_superuser": True}), 400, "validacao", "is_superuser")
         self.erro(self.client.get("/api/v1/auth/csrf/?x=1"), 400, "validacao", "x")
 
     def test_perfil_privado_e_metodos(self):
+        """Confere métodos permitidos, sessão obrigatória e ausência de senha e permissões no perfil."""
         self.erro(self.client.get("/api/v1/auth/me/"), 403, "autenticacao_necessaria")
         self.erro(self.mutacao(self.client, "post", "auth/logout/"), 403, "autenticacao_necessaria")
         self.erro(self.client.get("/api/v1/auth/login/"), 405, "metodo_nao_permitido")
@@ -79,6 +90,7 @@ class AutenticacaoTests(APITestCase):
         self.assertNotIn("password", resposta.json())
 
     def test_limite_login_por_ip_e_username(self):
+        """Confere o limite de cinco tentativas para a mesma combinação de IP e username."""
         for _ in range(5):
             self.assertEqual(self.mutacao(self.client, "post", "auth/login/", {"username": "x", "password": "y"}).status_code, 400)
         resposta = self.mutacao(self.client, "post", "auth/login/", {"username": "x", "password": "y"})
@@ -88,6 +100,7 @@ class AutenticacaoTests(APITestCase):
         self.assertEqual(self.client.post("/api/v1/auth/login/", {"username": "x", "password": "y"}, format="json", REMOTE_ADDR="192.0.2.1").status_code, 400)
 
     def test_limite_cadastro_por_ip(self):
+        """Confere a recusa da sexta tentativa de cadastro com Retry-After."""
         for _ in range(5):
             self.assertEqual(self.mutacao(self.client, "post", "auth/cadastro/", {}).status_code, 400)
         resposta = self.mutacao(self.client, "post", "auth/cadastro/", {})
@@ -95,6 +108,7 @@ class AutenticacaoTests(APITestCase):
         self.assertIn("Retry-After", resposta)
 
     def test_corpo_limite_json_tipo_e_erro_parse(self):
+        """Confere corpo acima de 64 KiB, JSON malformado e JSON que não seja objeto."""
         for caminho in ("auth/cadastro/", "auth/login/"):
             with self.subTest(caminho=caminho):
                 self.erro(self.mutacao(self.client, "post", caminho, {"texto": "a" * 65536}), 413, "validacao")

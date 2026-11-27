@@ -1,4 +1,4 @@
-"""Documentação compartilhada dos erros, da paginação e da proteção CSRF."""
+"""Monta a documentação OpenAPI compartilhada de respostas, erros, filtros e proteção CSRF."""
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers
 from django.utils.text import slugify
@@ -8,17 +8,21 @@ from .examples import RESPOSTAS
 
 
 class ErroDetalhe(serializers.Serializer):
+    """Descreve com um serializer os campos JSON de código, mensagem e erros por campo."""
     codigo = serializers.CharField()
     mensagem = serializers.CharField()
     campos = serializers.DictField(child=serializers.ListField(child=serializers.CharField()))
 
 
 class ErroResposta(serializers.Serializer):
+    """Envolve os detalhes no campo erro para documentar o contrato das respostas de falha."""
     erro = ErroDetalhe()
 
 
+# O decorator guarda o resultado por serializer, evitando recriar a mesma descrição de página.
 @lru_cache
 def pagina_schema(resposta):
+    """Cria e reutiliza a descrição da página para cada serializer de resposta."""
     return inline_serializer(name=f"Pagina{resposta.__name__}", fields={
         "count": serializers.IntegerField(),
         "next": serializers.URLField(allow_null=True),
@@ -28,6 +32,8 @@ def pagina_schema(resposta):
 
 
 def documentar(resumo, tag, resposta=None, entrada=None, filtros=None, lista=False, status=200, exemplo=None, mime="application/json"):
+    """Produz o decorator de documentação da operação com exemplos, respostas e parâmetros
+    comuns. Também informa os requisitos de sessão e CSRF quando há entrada."""
     nome = resposta.__name__ if isinstance(resposta, type) else getattr(resposta, "component_name", None)
     sucesso = RESPOSTAS.get(nome)
     if lista:

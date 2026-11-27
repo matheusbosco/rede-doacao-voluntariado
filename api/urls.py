@@ -1,3 +1,4 @@
+"""Publica as rotas JSON de autenticação, ONGs, campanhas, postagens, contribuições e relatórios."""
 from django.urls import path
 
 from .views import auth, campanhas, contribuicoes, ongs, postagens, relatorios

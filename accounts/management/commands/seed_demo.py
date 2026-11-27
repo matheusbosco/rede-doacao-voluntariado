@@ -1,3 +1,4 @@
+"""Prepara dados fictícios para demonstrar ONGs, campanhas e contribuições em diferentes estados."""
 import os
 import secrets
 from datetime import timedelta
@@ -38,15 +39,22 @@ CONTRIBUICOES = (
 
 
 class Command(BaseCommand):
+    """Expõe o comando seed_demo, que reaproveita registros existentes e pode limpar os dados de
+    demonstração."""
     help = "Cria dados fictícios de demonstração, sem duplicar registros."
 
     def add_arguments(self, parser):
+        """Inclui as opções de limpeza e de execução fora do modo de desenvolvimento."""
         parser.add_argument("--limpar", action="store_true", help="Remove somente os registros de demonstração.")
         parser.add_argument("--permitir-producao", action="store_true", help="Permite executar sem DEBUG.")
 
     def handle(self, *args, **options):
+        """Monta a demonstração dentro de uma transação e usa os serviços para passar pelos
+        estados válidos. Reutiliza os dados identificados como demo e informa a senha quando
+        ela foi gerada nesta execução."""
         if not settings.DEBUG and not options["permitir_producao"]:
             raise CommandError("O seed exige DEBUG=true ou --permitir-producao.")
+        # atomic desfaz as alterações deste bloco se alguma etapa falhar.
         with transaction.atomic():
             # Um username reservado com outro e-mail não pertence ao seed.
             for username in USUARIOS:
@@ -126,6 +134,7 @@ class Command(BaseCommand):
                     avaliar_contribuicao(contribuicao.pk, dono, "recusar", "Exemplo fictício: oferta incompatível com a campanha.")
                 elif status == "cancelada":
                     cancelar_contribuicao(contribuicao.pk, autor)
+            # Pausa ou encerra só depois de montar as contribuições; a criação exige campanha disponível.
             for campanha, criada, dados in zip(campanhas, novas, CAMPANHAS, strict=True):
                 if criada and dados[5] in ("pausada", "encerrada"):
                     mudar_estado(campanha, "pausar" if dados[5] == "pausada" else "encerrar")
@@ -141,9 +150,13 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS("Dados fictícios de demonstração disponíveis."))
 
     def limpar(self):
+        """Remove contribuições, postagens e contas identificadas pelos nomes e endereços
+        reservados ao seed."""
         usuarios = User.objects.filter(username__in=USUARIOS, email__in=[f"{nome}@example.org" for nome in USUARIOS])
         ongs = Ong.objects.filter(responsavel__in=usuarios, email_contato__in=[f"contato_demo_{i}@example.org" for i in range(3)])
         campanhas = Campanha.objects.filter(ong__in=ongs, titulo__in=[dados[1] for dados in CAMPANHAS])
+        # Remove primeiro as dependências: PROTECT bloqueia a exclusão de campanhas e usuários
+        # referenciados.
         Contribuicao.objects.filter(
             campanha__in=campanhas, autor__in=usuarios,
             observacao__in=[f"Demonstração fictícia DAI {i + 1}." for i in range(len(CONTRIBUICOES))],

@@ -1,3 +1,4 @@
+"""Testa perfis públicos e privados de ONGs e a análise administrativa pela API."""
 from organizations.models import Ong
 from organizations.services import analisar_ong
 
@@ -5,7 +6,9 @@ from .base import APITestCase, dados_ong
 
 
 class OngsTests(APITestCase):
+    """Confere os contratos de ONG, acesso por perfil e reanálise após mudanças relevantes."""
     def test_lista_detalhe_publicos_e_privacidade(self):
+        """Confere equivalência de lista e detalhe públicos sem dados privados da ONG ou do dono."""
         lista = self.client.get("/api/v1/ongs/").json()
         self.assertEqual(lista["count"], 1)
         detalhe = self.client.get(f"/api/v1/ongs/{self.ong.pk}/")
@@ -18,6 +21,7 @@ class OngsTests(APITestCase):
         self.erro(self.client.get(f"/api/v1/ongs/{self.outra_ong.pk}/"), 404, "nao_encontrado")
 
     def test_filtros_localizacao_busca_e_ordenacao(self):
+        """Confere busca e localização e recusa de filtro, UF ou ordenação não permitidos."""
         for filtros in ({"q": "educação"}, {"cidade": "Paulo"}, {"bairro": "Sé"}, {"uf": "SP"}, {"ordering": "-atualizada_em"}):
             with self.subTest(filtros=filtros):
                 self.assertEqual(self.client.get("/api/v1/ongs/", filtros).json()["count"], 1)
@@ -26,6 +30,7 @@ class OngsTests(APITestCase):
             self.erro(self.client.get("/api/v1/ongs/", filtros), 400, "validacao", campo)
 
     def test_criar_editar_reanalise_e_segunda_ong(self):
+        """Confere cadastro único, edição parcial e retorno à análise após mudar o endereço."""
         cliente = self.sessao(self.sem_ong)
         resposta = self.mutacao(cliente, "post", "ongs/", dados_ong(cnpj=""))
         self.assertEqual(resposta.status_code, 201, resposta.content)
@@ -42,6 +47,7 @@ class OngsTests(APITestCase):
         self.erro(self.client.get(f"/api/v1/ongs/{self.ong.pk}/"), 404, "nao_encontrado")
 
     def test_validacao_campos_protegidos_e_formulario(self):
+        """Confere erros de CEP e CNPJ e recusa de estado, responsável e campos internos."""
         cliente = self.sessao()
         for dados, campo in (({"status": "aprovada"}, "status"), ({"responsavel": self.outro.pk}, "responsavel"),
             ({"criada_em": "2020"}, "criada_em"), ({"x": 1}, "x"), ({"cnpj": "123"}, "cnpj"), ({"cep": "123"}, "cep")):
@@ -49,6 +55,7 @@ class OngsTests(APITestCase):
                 self.erro(self.mutacao(cliente, "patch", f"ongs/{self.ong.pk}/", dados), 400, "validacao", campo)
 
     def test_painel_exige_sessao_e_ong_e_expoe_so_privado_autorizado(self):
+        """Confere o cadastro privado apenas para usuário autenticado que tenha ONG."""
         self.erro(self.client.get("/api/v1/painel/ong/"), 403, "autenticacao_necessaria")
         self.erro(self.sessao(self.sem_ong).get("/api/v1/painel/ong/"), 404, "nao_encontrado")
         privado = self.sessao().get("/api/v1/painel/ong/")
@@ -57,6 +64,7 @@ class OngsTests(APITestCase):
         self.assertNotIn("responsavel", privado.json())
 
     def test_mutacoes_exigem_sessao_csrf_e_propriedade(self):
+        """Confere sessão, CSRF e vínculo do responsável nas operações de escrita da ONG."""
         for metodo, caminho, dados in (("post", "ongs/", dados_ong()), ("patch", f"ongs/{self.ong.pk}/", {"nome": "Novo"}),
             ("delete", f"ongs/{self.ong.pk}/", {}), ("post", f"ongs/{self.ong.pk}/reenviar/", {})):
             with self.subTest(metodo=metodo, caminho=caminho):
@@ -66,6 +74,7 @@ class OngsTests(APITestCase):
                     self.erro(self.mutacao(self.sessao(self.autor), metodo, caminho, dados), 404, "nao_encontrado")
 
     def test_excluir_sem_dependentes_e_com_dependentes(self):
+        """Confere exclusão da ONG vazia e conflito quando ela possui dependências."""
         self.erro(self.mutacao(self.sessao(), "delete", f"ongs/{self.ong.pk}/"), 409, "possui_dependentes")
         cliente = self.sessao(self.sem_ong)
         pk = self.mutacao(cliente, "post", "ongs/", dados_ong(cnpj="")).json()["id"]
@@ -73,6 +82,7 @@ class OngsTests(APITestCase):
         self.assertFalse(Ong.objects.filter(pk=pk).exists())
 
     def test_analise_e_reenvio_com_conflitos(self):
+        """Confere recusa com motivo, reenvio pelo dono, aprovação e conflitos por repetição."""
         cliente = self.sessao(self.admin)
         pk = self.outra_ong.pk
         caminho = f"admin/ongs/{pk}/analise/"
@@ -89,6 +99,7 @@ class OngsTests(APITestCase):
         self.assertEqual(self.mutacao(cliente, "post", caminho, {"decisao": "aprovar"}).status_code, 200)
 
     def test_admin_permissao_filtros_e_csrf(self):
+        """Confere acesso exclusivo da equipe, filtros da fila e CSRF na decisão administrativa."""
         self.erro(self.client.get("/api/v1/admin/ongs/"), 403, "autenticacao_necessaria")
         self.erro(self.sessao().get("/api/v1/admin/ongs/"), 403, "proibido")
         cliente = self.sessao(self.admin)

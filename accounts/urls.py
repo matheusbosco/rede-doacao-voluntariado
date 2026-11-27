@@ -1,3 +1,4 @@
+"""Liga as rotas de conta às telas de cadastro, painel, entrada e saída."""
 from django.contrib.auth import views as auth_views
 from django.urls import path
 

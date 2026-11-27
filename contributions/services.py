@@ -1,3 +1,5 @@
+"""Aplica as regras de declaração, edição, cancelamento e avaliação compartilhadas pela tela e
+pela API."""
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -10,11 +12,12 @@ from .models import Contribuicao
 
 
 class AcaoIncompativel(ConflitoEstado):
-    """A ação não se aplica ao tipo, independentemente do estado atual."""
+    """Distingue uma ação que não existe para o tipo, como aceitar uma contribuição em dinheiro."""
 
 
 def preencher_dados(contribuicao, dados):
-    """Somente a medida, o tipo compatível e a observação podem vir do cliente."""
+    """Valida os campos aceitos do cliente e o modelo completo sem permitir trocar o tipo da
+    campanha."""
     if dados.get("tipo", contribuicao.tipo) != contribuicao.tipo:
         raise ValidationError("O tipo deve ser o mesmo da campanha.")
     for campo in ("valor", "quantidade", "observacao"):
@@ -25,14 +28,19 @@ def preencher_dados(contribuicao, dados):
 
 
 def criar_contribuicao(autor, campanha, dados):
+    """Registra a declaração de um doador para uma campanha disponível. Relê e trava a campanha
+    antes da checagem e impede o responsável de contribuir para a própria ONG."""
     if not autor.is_authenticated:
         raise PermissionDenied("Entre para contribuir.")
     with transaction.atomic():
+        # Relê o estado do banco e trava campanha e ONG até o fim da transação, para validar a
+        # disponibilidade atual.
         campanha = Campanha.objects.select_related("ong").select_for_update().get(pk=campanha.pk)
         if campanha.ong.responsavel_id == autor.pk:
             raise PermissionDenied("O responsável não pode contribuir para sua própria ONG.")
         if not campanha.disponivel:
             raise ValidationError("Esta campanha não está disponível para novas contribuições.")
+        # Autor e tipo vêm da sessão e da campanha, não dos campos enviados pelo cliente.
         contribuicao = Contribuicao(campanha=campanha, autor=autor, tipo=campanha.tipo)
         preencher_dados(contribuicao, dados)
         contribuicao.save()
@@ -40,7 +48,9 @@ def criar_contribuicao(autor, campanha, dados):
 
 
 def editar_contribuicao(contribuicao_id, autor, dados):
+    """Altera medida e observação apenas do autor, enquanto a contribuição ainda está declarada."""
     with transaction.atomic():
+        # A trava cobre só a contribuição e impede que edição e análise usem o mesmo estado antigo.
         contribuicao = Contribuicao.objects.select_related("campanha").select_for_update(of=("self",)).get(pk=contribuicao_id)
         if not autor.is_authenticated or contribuicao.autor_id != autor.pk:
             raise PermissionDenied("Somente o autor pode editar a contribuição.")
@@ -52,7 +62,10 @@ def editar_contribuicao(contribuicao_id, autor, dados):
 
 
 def cancelar_contribuicao(contribuicao_id, autor):
+    """Permite ao autor cancelar uma declaração ou uma contribuição já aceita, sem apagar o
+    registro."""
     with transaction.atomic():
+        # Relê com trava para o cancelamento não sobrescrever uma análise concorrente.
         contribuicao = Contribuicao.objects.select_for_update().get(pk=contribuicao_id)
         if not autor.is_authenticated or contribuicao.autor_id != autor.pk:
             raise PermissionDenied("Somente o autor pode cancelar a contribuição.")
@@ -64,7 +77,10 @@ def cancelar_contribuicao(contribuicao_id, autor):
 
 
 def avaliar_contribuicao(contribuicao_id, responsavel, acao, motivo=""):
+    """Aplica a análise do responsável de uma ONG aprovada. Dinheiro confirma direto; itens e
+    horas exigem aceite antes da confirmação, e toda recusa pede motivo."""
     with transaction.atomic():
+        # Carrega a ONG pelas relações e trava só a contribuição para serializar as mudanças de estado.
         contribuicao = Contribuicao.objects.select_related("campanha__ong").select_for_update(of=("self",)).get(pk=contribuicao_id)
         ong = contribuicao.campanha.ong
         if not responsavel.is_authenticated or ong.responsavel_id != responsavel.pk:

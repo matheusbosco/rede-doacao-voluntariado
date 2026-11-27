@@ -1,3 +1,4 @@
+"""Entrega a consulta de CEP com sessão, limite por usuário e os erros do contrato legado."""
 import time
 
 from django.core.cache import cache
@@ -16,6 +17,7 @@ LIMITE_POR_MINUTO = 10
 
 
 def _erro(status: int, codigo: str, mensagem: str, **cabecalhos) -> JsonResponse:
+    """Monta o erro legado de CEP e converte nomes de cabeçalho com sublinhado para hífen."""
     resposta = JsonResponse({"erro": {"codigo": codigo, "mensagem": mensagem}}, status=status)
     for nome, valor in cabecalhos.items():
         resposta[nome.replace("_", "-")] = valor
@@ -23,18 +25,23 @@ def _erro(status: int, codigo: str, mensagem: str, **cabecalhos) -> JsonResponse
 
 
 def _excedeu_limite(usuario_id: int) -> int | None:
-    """Janela fixa de 1 minuto por usuário. Devolve os segundos para tentar de novo, ou None."""
+    """Conta consultas numa janela fixa de um minuto por usuário e devolve a espera quando o
+    limite foi excedido."""
     agora = int(time.time())
     janela = agora // 60
     chave = f"cep:{usuario_id}:{janela}"
+    # A chave inclui o minuto; 70 segundos cobrem toda a janela e permitem descartar contadores antigos.
     cache.add(chave, 0, timeout=70)
     if cache.incr(chave) > LIMITE_POR_MINUTO:
         return (janela + 1) * 60 - agora
     return None
 
 
+# O decorator aceita apenas GET antes de executar a consulta de endereço.
 @require_GET
 def consulta_cep(request, cep):
+    """Exige usuário logado, aplica o limite e traduz os resultados do cliente ViaCEP para
+    respostas JSON."""
     if not request.user.is_authenticated:
         return _erro(403, "autenticacao_necessaria", "Entre para consultar o CEP.")
     espera = _excedeu_limite(request.user.pk)
@@ -52,6 +59,7 @@ def consulta_cep(request, cep):
                      "Não foi possível consultar o CEP agora. Preencha o endereço manualmente.")
 
 
+# Um serializer descreve os campos JSON; aqui ele serve para documentar o erro no OpenAPI.
 erro_cep_schema = inline_serializer(name="ErroCEPLegado", fields={
     "erro": inline_serializer(name="DetalheErroCEP", fields={
         "codigo": serializers.CharField(), "mensagem": serializers.CharField(),
@@ -60,12 +68,14 @@ erro_cep_schema = inline_serializer(name="ErroCEPLegado", fields={
 
 
 class ConsultaCepAPIView(APIView):
-    """Documenta o contrato existente, preservando corpo, status e limite do CEP."""
+    """Adapta a view de CEP ao DRF e documenta seu contrato sem alterar os erros legados."""
     http_method_names = ["get"]
     authentication_classes = [SessionAuthentication]
     permission_classes = [AllowAny]
+    # Throttle limita a frequência de requisições; aqui a contagem já acontece em _excedeu_limite.
     throttle_classes = []
 
+    # Este decorator descreve a operação no OpenAPI, incluindo respostas e exemplo.
     @extend_schema(
         summary="Consultar CEP com sessão (10 consultas por minuto)", tags=["Endereços"],
         auth=[{"cookieAuth": []}],
@@ -76,6 +86,8 @@ class ConsultaCepAPIView(APIView):
         examples=[OpenApiExample("Endereço", value={"cep": "01001000", "logradouro": "Praça da Sé", "bairro": "Sé", "cidade": "São Paulo", "uf": "SP", "origem": "cache"}, response_only=True)],
     )
     def get(self, request, cep):
+        """Recusa parâmetros extras para o usuário autenticado e encaminha a requisição Django à
+        view legada."""
         if request.user.is_authenticated and request.query_params:
             raise ValidationError({campo: ["Parâmetro desconhecido."] for campo in request.query_params})
         return consulta_cep(request._request, cep)

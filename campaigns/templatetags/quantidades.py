@@ -1,3 +1,4 @@
+"""Formata dinheiro, horas e nomes de itens para as telas em português."""
 from decimal import Decimal
 
 from django import template
@@ -7,9 +8,11 @@ from django.utils.formats import number_format
 register = template.Library()
 
 
+# O decorator registra a função como filtro, para os templates usarem valor|medida:campanha.
 @register.filter
 def medida(valor, campanha):
-    """Formata a medida para a tela; aceita campanha ou linha de relatório."""
+    """Formata a medida de uma campanha ou linha de relatório e aplica as regras de plural
+    previstas aqui."""
     tipo = campanha["tipo"] if isinstance(campanha, dict) else campanha.tipo
     unidade = campanha["unidade"] if isinstance(campanha, dict) else campanha.unidade
     valor = Decimal(valor)

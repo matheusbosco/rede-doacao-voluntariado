@@ -1,3 +1,4 @@
+"""Liga as rotas do doador e do responsável às ações e listas de contribuições."""
 from django.urls import path
 
 from . import listas, views

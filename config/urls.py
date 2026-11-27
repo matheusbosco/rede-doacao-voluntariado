@@ -1,3 +1,4 @@
+"""Conecta as rotas dos apps, da API, da documentação e da verificação de disponibilidade."""
 from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView

@@ -1,3 +1,4 @@
+"""Prepara dados fictícios e auxiliares compartilhados pelos testes HTTP da API."""
 from datetime import timedelta
 
 from django.core.cache import cache
@@ -13,6 +14,7 @@ from organizations.services import analisar_ong
 
 
 def dados_ong(**alteracoes):
+    """Monta os campos JSON de uma ONG válida e aplica as alterações do cenário."""
     dados = {
         "nome": "Amigos da Praça", "descricao": "Apoio à comunidade", "causa": "Educação",
         "cnpj": "12345678000190", "email_contato": "contato@example.org",
@@ -24,14 +26,19 @@ def dados_ong(**alteracoes):
 
 
 def dados_campanha(**alteracoes):
+    """Monta uma campanha de itens com números em texto e datas ISO relativas ao dia do teste."""
     hoje = timezone.localdate()
     return {"titulo": "Cestas", "descricao": "Alimentos", "tipo": "item", "unidade": "cesta",
         "meta": "100.00", "data_inicio": hoje.isoformat(), "data_fim": (hoje + timedelta(days=10)).isoformat(), **alteracoes}
 
 
 class APITestCase(TestCase):
+    # O decorator prepara dados na classe; TestCase isola as mudanças de cada teste.
+    """Compartilha usuários, ONGs, campanhas e clientes HTTP entre os testes da API."""
     @classmethod
     def setUpTestData(cls):
+        """Cria perfis com permissões distintas, conteúdo público e rascunhos e uma contribuição
+        declarada."""
         cls.dono = User.objects.create_user("dono", "dono@example.org", first_name="Responsável")
         cls.autor = User.objects.create_user("autor", "autor@example.org", first_name="Doadora", last_name="Silva")
         cls.outro = User.objects.create_user("outro", "outro@example.org")
@@ -49,16 +56,20 @@ class APITestCase(TestCase):
         cls.contribuicao = criar_contribuicao(cls.autor, cls.campanha, {"quantidade": "2.00"})
 
     def setUp(self):
+        """Limpa os contadores do cache e usa um cliente de API novo para cada teste."""
         cache.clear()
         self.addCleanup(cache.clear)
         self.client = APIClient()
 
     def sessao(self, usuario=None, csrf=False):
+        """Cria um cliente autenticado e permite ativar a checagem real de CSRF."""
         cliente = APIClient(enforce_csrf_checks=csrf)
         cliente.force_login(usuario or self.dono)
         return cliente
 
     def erro(self, resposta, status, codigo, campo=None):
+        """Confere status e estrutura do envelope de erro, incluindo um campo específico quando
+        pedido."""
         self.assertEqual(resposta.status_code, status, resposta.content)
         self.assertEqual(set(resposta.json()), {"erro"})
         detalhe = resposta.json()["erro"]
@@ -68,9 +79,11 @@ class APITestCase(TestCase):
             self.assertIn(campo, detalhe["campos"])
 
     def mutacao(self, cliente, metodo, caminho, dados=None):
+        """Envia a operação escolhida como JSON para uma rota sob o prefixo da API v1."""
         return getattr(cliente, metodo)(f"/api/v1/{caminho}", dados or {}, format="json")
 
     def token(self, cliente):
+        """Obtém um token CSRF pelo endpoint público e confere que a emissão respondeu 200."""
         resposta = cliente.get("/api/v1/auth/csrf/")
         self.assertEqual(resposta.status_code, 200)
         return resposta.json()["csrf_token"]
