@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block titulo %}DAI{% endblock %} · DAI</title>
+  <link rel="icon" type="image/svg+xml" href="{% static 'img/dai-simbolo.svg' %}">
   <link rel="stylesheet" href="{% static 'css/dai.css' %}">
 </head>
 <body>
   <header>
     <div class="container">
       <nav aria-label="Principal">
-        <a class="marca" href="{% url 'painel' %}">DAI</a>
+        <a class="marca" href="{% url 'painel' %}"><img src="{% static 'img/dai-simbolo.svg' %}" alt="" width="32" height="32">DAI</a>
         <div class="acoes">
           <a href="{% url 'ong-lista' %}">ONGs</a>
           <a href="{% url 'campanha-lista' %}">Campanhas</a>

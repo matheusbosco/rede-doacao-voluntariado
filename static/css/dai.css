@@ -15,6 +15,8 @@ header { border-bottom: 1px solid var(--borda); }
 .container { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
 nav { display: flex; align-items: center; justify-content: space-between; height: 64px; }
 nav a.marca { font-family: Georgia, serif; font-weight: 700; font-size: 1.5rem; color: var(--azul-profundo); text-decoration: none; }
+nav a.marca { gap: 8px; }
+nav a.marca img { display: block; }
 nav .acoes { display: flex; gap: 16px; align-items: center; }
 a { color: var(--azul); }
 main { padding: 32px 0 64px; }
@@ -42,6 +44,8 @@ button:disabled { opacity: .6; cursor: wait; }
 .formulario-ong { max-width: 720px; }
 .paginacao { gap: 20px; justify-content: flex-start; height: auto; flex-wrap: wrap; }
 .badge { display: inline-block; padding: 4px 10px; border: 1px solid var(--borda); border-radius: 8px; background: var(--azul-claro); }
+.como-funciona { border-left: 4px solid var(--azul); background: var(--azul-claro); padding: 12px 16px; margin: 16px 0; }
+.como-funciona p { margin: 4px 0; }
 input[type="checkbox"] { width: auto; min-height: auto; }
 .acoes-campanha { display: flex; flex-wrap: wrap; gap: 8px; }
 main, .cartao, .busca > div { min-width: 0; overflow-wrap: anywhere; }
