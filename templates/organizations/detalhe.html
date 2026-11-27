@@ -22,7 +22,7 @@
   {% for campanha in campanhas %}
     <article class="cartao">
       <h3><a href="{% url 'campanha-detalhe' campanha.pk %}">{{ campanha.titulo }}</a></h3>
-      <span class="badge">{{ campanha.get_status_display }}</span>
+      <span class="badge">{% if campanha.disponivel %}Ativa{% else %}{{ campanha.motivo_indisponibilidade }}{% endif %}</span>
       <p>{{ campanha.descricao|truncatechars:180 }}</p>
     </article>
   {% empty %}<p>Nenhuma campanha pública.</p>{% endfor %}

@@ -16,7 +16,7 @@
   {% for campanha in pagina %}
     <article class="cartao">
       <h2><a href="{% url 'campanha-detalhe' campanha.pk %}">{{ campanha.titulo }}</a></h2>
-      <span class="badge">{{ campanha.get_status_display }}</span>
+      <span class="badge">{% if campanha.disponivel %}Ativa{% else %}{{ campanha.motivo_indisponibilidade }}{% endif %}</span>
       <p>{{ campanha.ong.nome }} · {{ campanha.ong.cidade }}/{{ campanha.ong.uf }}</p>
       <p>{{ campanha.descricao|truncatechars:180 }}</p>
       <p>{{ campanha.get_tipo_display }} · Meta: {{ campanha.meta|medida:campanha }}</p>
