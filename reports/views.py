@@ -11,8 +11,7 @@ from django.views.decorators.http import require_GET
 
 from organizations.models import Ong
 
-from .consulta import consultar_relatorio
-from .csv import gerar_csv
+from .relatorio import consultar_relatorio, gerar_csv
 from .forms import RelatorioForm
 
 

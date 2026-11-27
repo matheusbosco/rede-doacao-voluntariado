@@ -16,10 +16,9 @@ from django.utils import timezone
 
 from accounts.models import User
 from campaigns.forms import CampanhaForm
-from campaigns.models import Campanha
+from campaigns.models import Campanha, anotar_totais
 from campaigns.services import ConflitoEstado
 from campaigns.tests import dados_campanha
-from campaigns.totais import anotar_totais
 from organizations.models import Ong
 from organizations.tests import dados_ong
 

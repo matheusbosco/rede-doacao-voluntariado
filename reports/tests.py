@@ -23,7 +23,7 @@ from contributions.tests import preparar_campanhas
 from organizations.models import Ong
 from organizations.tests import dados_ong
 
-from .consulta import consultar_relatorio
+from .relatorio import consultar_relatorio
 
 
 class LeitorTabela(HTMLParser):

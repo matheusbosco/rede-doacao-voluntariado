@@ -13,9 +13,8 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from organizations.models import Ong
 
 from .forms import BuscaCampanhaForm, CampanhaForm, FiltroPainelCampanhaForm
-from .models import Campanha
+from .models import Campanha, anotar_totais
 from .services import ConflitoEstado, mudar_estado
-from .totais import anotar_totais
 
 
 # Decorators restringem o método HTTP; login_required também exige uma sessão nas ações do painel.

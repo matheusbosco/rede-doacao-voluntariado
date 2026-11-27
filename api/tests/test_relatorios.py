@@ -7,8 +7,8 @@ from django.utils import timezone
 from django.urls import reverse
 
 from contributions.services import avaliar_contribuicao
-from reports.consulta import consultar_relatorio
-from reports.csv import gerar_csv
+from reports.relatorio import consultar_relatorio
+from reports.relatorio import gerar_csv
 from reports.forms import RelatorioForm
 
 from .base import APITestCase
@@ -28,7 +28,7 @@ class RelatoriosTests(APITestCase):
         instante = timezone.now()
         filtros = self.filtros(campanha_id=self.campanha.pk)
         cliente = self.sessao()
-        with patch("api.views.relatorios.timezone.now", return_value=instante):
+        with patch("api.views.timezone.now", return_value=instante):
             resposta = cliente.get("/api/v1/relatorios/campanhas/", filtros)
             exportacao = cliente.get("/api/v1/relatorios/campanhas/exportar/", filtros)
         self.assertEqual(resposta.status_code, 200, resposta.content)
@@ -90,7 +90,7 @@ class RelatoriosTests(APITestCase):
 
     def test_falha_interna_sem_sql_ou_stack_trace(self):
         """Confere erro 500 padronizado sem revelar o SQL da exceção interna."""
-        with patch("api.views.relatorios.consultar_relatorio", side_effect=DatabaseError("SQL segredo SELECT")):
+        with patch("api.views.consultar_relatorio", side_effect=DatabaseError("SQL segredo SELECT")):
             resposta = self.sessao().get("/api/v1/relatorios/campanhas/", self.filtros())
         self.erro(resposta, 500, "erro_interno")
         self.assertNotIn("SQL", resposta.content.decode())

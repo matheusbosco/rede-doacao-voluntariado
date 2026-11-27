@@ -48,17 +48,13 @@ PATCH preenche os campos omitidos com os valores atuais antes de validar o formu
 
 Criados: `api/__init__.py`, `api/README.md`, `api/examples.py`, `api/exceptions.py`,
 `api/pagination.py`, `api/parsers.py`, `api/permissions.py`, `api/schema.py`,
-`api/throttles.py`, `api/urls.py`.
-
-Criados em `api/serializers/`: `__init__.py`, `auth.py`, `base.py`, `campanhas.py`,
-`contribuicoes.py`, `filtros.py`, `ongs.py`, `postagens.py`, `relatorios.py`.
-
-Criados em `api/views/`: `__init__.py`, `auth.py`, `base.py`, `campanhas.py`,
-`contribuicoes.py`, `ongs.py`, `postagens.py`, `relatorios.py`.
+`api/throttles.py`, `api/urls.py`, `api/serializers.py` e `api/views.py`. Os dois últimos
+são divididos em seções por assunto: base, conta e login, ONGs, campanhas, postagens,
+contribuições e relatórios.
 
 Criados em `api/tests/`: `__init__.py`, `base.py`, `test_auth.py`, `test_campanhas.py`,
 `test_cep.py`, `test_contrato.py`, `test_contribuicoes.py`, `test_fluxo.py`,
 `test_ongs.py`, `test_postagens.py`, `test_relatorios.py`, `test_schema.py`.
 
 Alterados: `config/settings.py`, `config/urls.py`, `integrations/views.py`,
-`integrations/urls.py`, `contributions/services.py`, `reports/consulta.py`.
+`integrations/urls.py`, `contributions/services.py`, `reports/relatorio.py`.

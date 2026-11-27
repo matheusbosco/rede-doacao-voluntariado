@@ -16,7 +16,7 @@ from campaigns.models import Campanha
 from contributions.models import Contribuicao
 from organizations.models import Ong, Postagem
 from organizations.tests import dados_ong
-from reports.consulta import consultar_relatorio
+from reports.relatorio import consultar_relatorio
 
 from .management.commands.seed_demo import USUARIOS
 from .models import User
