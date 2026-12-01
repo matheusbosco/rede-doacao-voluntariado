@@ -3,8 +3,8 @@
 Aplicação web em Django que reúne ONGs e suas campanhas e registra contribuições em dinheiro, itens e horas de voluntariado. **A plataforma não processa pagamentos**: transferências, entregas e atividades acontecem fora do sistema, e só contribuições confirmadas pela ONG entram nos totais. Decisão tomada por uma questão da complexidade que representa a integração do sistema com gateways de pagamento.
 
 **Instituição:** UniCEUB · **Curso:** Engenharia de Software · **Disciplina:** Desenvolvimento Web (turma B, matutino)
-**Professor:** Felippe Pires Ferreira · **Integrante:** Matheus Benjamim de Souza Bosco ([@matheusbosco] **Matrícula:** 22612082. (https://github.com/matheusbosco)), trabalho individual
-**Situação:** em desenvolvimento · **Aplicação publicada:** a publicar · **API (Swagger):** `/api/docs/` na aplicação publicada
+**Professor:** Felippe Pires Ferreira · **Integrante:** Matheus Benjamim de Souza Bosco ([@matheusbosco](https://github.com/matheusbosco)) · **Matrícula:** 22612082 · trabalho individual
+**Situação:** concluído · **Execução:** local, conforme orientação do professor (sem publicação) · **API (Swagger):** `/api/docs/`
 
 ## Documentação
 
@@ -12,7 +12,8 @@ Aplicação web em Django que reúne ONGs e suas campanhas e registra contribui�
 - [Casos de uso](docs/casos-de-uso/) — [lista de atores e ações](docs/casos-de-uso/atores-e-acoes.md), diagrama (`DAI-Casos-de-Uso.drawio` e `.png`)
 - [Telas do sistema](docs/prototipos/telas/) — capturas reais em 1280 px e 360 px (dados fictícios)
 - [Esquema OpenAPI da API](docs/api/openapi.yaml) — gerado pelo sistema
-- [Guia de deploy (Render + Neon)](docs/operacao/deploy.md)
+- [Relatório de segurança](docs/seguranca/relatorio-seguranca.md) — SAST (Bandit) e DAST (OWASP ZAP), com os relatórios do ZAP
+- [Guia de deploy (Render + Neon)](docs/operacao/deploy.md) — opcional; a entrega roda localmente
 
 ## O que o sistema faz
 
@@ -70,13 +71,13 @@ python manage.py spectacular --validate --fail-on-warn --file schema.yml
 python -m bandit -ll -r accounts config integrations organizations campaigns contributions reports api
 ```
 
-O CI (`.github/workflows/ci.yml`) roda essas verificações a cada push. A rodada de SAST/DAST e o relatório de segurança são da Fase 2.
+O CI (`.github/workflows/ci.yml`) roda essas verificações a cada push. O resultado do Bandit (SAST) e do OWASP ZAP (DAST, contra a aplicação local) está no [relatório de segurança](docs/seguranca/relatorio-seguranca.md).
 
 ## Uso de inteligência artificial
 
 As decisões de projeto (tema, escopo, regras de negócio e fluxos)  e a redação são minhas, também revisei todo o material antes da entrega. Ferramentas de IA generativa (ChatGPT/Codex e Claude) foram usadas na revisão dos documentos da Fase 1 em `docs/`, na geração de diagramas, imagens e PDFs e na conferência técnica contra o código.
 
-O código, os testes, o CI e a configuração de deploy foram escritos com assistência de IA (Claude Code coordenando o Codex), sob direção do autor. As capturas de tela, o esquema OpenAPI e este README técnico foram gerados por ferramenta a partir do sistema.
+O código, os testes, o CI e a configuração de deploy foram escritos com assistência de IA (Claude Code coordenando o Codex), sob direção do autor. As capturas de tela, o esquema OpenAPI e este README técnico foram gerados por ferramenta a partir do sistema. O relatório de segurança foi redigido com assistência de IA a partir das ferramentas Bandit e OWASP ZAP, rodadas na aplicação.
 
 ## Licença e origem
 
