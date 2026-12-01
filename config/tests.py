@@ -229,3 +229,21 @@ class ProducaoTests(SimpleTestCase):
         self.assertNotIn(senha, texto)
         self.assertIn("postgres://[redigido]@db.exemplo.neon.tech/dai", texto)
         self.assertIn("[redigido]", texto)
+
+
+class CabecalhosSegurancaTests(SimpleTestCase):
+    """Confere os cabeçalhos acrescentados depois do teste dinâmico com o OWASP ZAP."""
+
+    def test_paginas_recebem_csp_e_politicas(self):
+        """Confere CSP rígida, Permissions-Policy e Cross-Origin-Resource-Policy em uma resposta comum."""
+        resposta = Client().get(reverse("health"))
+        self.assertIn("default-src 'self'", resposta["Content-Security-Policy"])
+        self.assertIn("frame-ancestors 'none'", resposta["Content-Security-Policy"])
+        self.assertEqual(resposta["Permissions-Policy"], "camera=(), microphone=(), geolocation=()")
+        self.assertEqual(resposta["Cross-Origin-Resource-Policy"], "same-origin")
+
+    def test_swagger_fica_sem_csp(self):
+        """Confere que a documentação da API, que usa CDN e script inline, não recebe a CSP rígida."""
+        resposta = Client().get(reverse("api-docs"))
+        self.assertEqual(resposta.status_code, 200)
+        self.assertNotIn("Content-Security-Policy", resposta)
